@@ -26,8 +26,8 @@ Atur variabel berikut di **Project Settings → Environment Variables** pada Ver
 - `ADMIN_PASSWORD`: password admin yang baru dan kuat. Jangan gunakan lagi password yang pernah ditulis di kode atau dikirim ke Git.
 - `SESSION_SECRET`: rahasia acak minimal 32 karakter untuk menandatangani sesi.
 
-Simpan variabel, lalu lakukan redeploy agar tersedia di Function. `vercel.json` mengarahkan permintaan halaman ke `index.html`, sementara `/api/auth` dilayani oleh Vercel Function.
+Sambungkan database bersama lewat **Vercel → proyek → Storage → Create Database → Neon**. Pilih plan yang sesuai dan hubungkan ke proyek. Integrasi Neon menyediakan `DATABASE_URL` untuk Function. Simpan variabel login di atas, lalu redeploy agar database dan rahasia tersedia di Function. `vercel.json` mengarahkan permintaan halaman ke `index.html`, sementara `/api/auth` dan `/api/ledger` dilayani oleh Vercel Functions.
 
 ## Catatan penyimpanan
 
-Login admin diverifikasi di Vercel Function dan memakai cookie sesi `HttpOnly` yang berumur delapan jam. Catatan kas dan saldo awal masih disimpan di `localStorage` browser, sehingga belum tersinkron antarwarga/perangkat. Pindahkan data kas ke database dan lindungi operasi baca/tulis dengan sesi server sebelum menggunakan data bersama.
+Login admin diverifikasi di Vercel Function dan memakai cookie sesi `HttpOnly` yang berumur delapan jam. Saldo awal dan transaksi disimpan di Neon Postgres; warga dapat membaca data bersama, sedangkan perubahan memerlukan sesi admin. Setelah database pertama kali tersambung, login dari perangkat admin yang masih menyimpan data lama lalu tekan **Kirim ke database bersama** untuk memindahkan saldo dan transaksi lama satu kali.

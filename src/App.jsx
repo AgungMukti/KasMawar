@@ -19,16 +19,15 @@ function readTransactions() {
 }
 
 export default function App() {
-  const [transactions, setTransactions] = useState(readTransactions);
-  const [openingBalance, setOpeningBalance] = useState(() => {
-    const saved = Number(localStorage.getItem(OPENING_BALANCE_KEY) || 0);
-    return Number.isFinite(saved) && saved >= 0 ? saved : 0;
-  });
-  const [openingBalanceInput, setOpeningBalanceInput] = useState(() => String(Math.round(openingBalance)));
+  const [transactions, setTransactions] = useState([]);
+  const [openingBalance, setOpeningBalance] = useState(0);
+  const [openingBalanceInput, setOpeningBalanceInput] = useState('0');
   const [filter, setFilter] = useState('semua');
   const [admin, setAdmin] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginPending, setLoginPending] = useState(false);
+  const [dataLoading, setDataLoading] = useState(true);
+  const [legacyData, setLegacyData] = useState(null);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
 
@@ -39,15 +38,79 @@ export default function App() {
       .catch(() => setLoggedIn(false));
   }, []);
 
+  useEffect(() => {
+    fetch('/api/ledger', { credentials: 'same-origin' })
+      .then(async response => {
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Data kas belum dapat dimuat.');
+        return result;
+      })
+      .then(state => {
+        if (state.transactions.length || state.openingBalance > 0) {
+          setTransactions(state.transactions);
+          setOpeningBalance(state.openingBalance);
+          setOpeningBalanceInput(String(Math.round(state.openingBalance)));
+          setLegacyData(null);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.transactions));
+          localStorage.setItem(OPENING_BALANCE_KEY, String(state.openingBalance));
+          return;
+        }
+
+        const oldTransactions = readTransactions();
+        const oldBalance = Number(localStorage.getItem(OPENING_BALANCE_KEY) || 0);
+        setTransactions([]);
+        setOpeningBalance(0);
+        setOpeningBalanceInput('0');
+        if (oldTransactions.length || oldBalance > 0) {
+          setLegacyData({ transactions: oldTransactions, openingBalance: oldBalance });
+        }
+      })
+      .catch(error => {
+        setTransactions([]);
+        setOpeningBalance(0);
+        setOpeningBalanceInput('0');
+        setNotice(error.message || 'Data kas belum dapat dimuat.');
+      })
+      .finally(() => setDataLoading(false));
+  }, []);
+
   const totals = useMemo(() => {
     const result = { masuk: 0, keluar: 0, barang: 0 };
     transactions.forEach(item => { result[item.type] += Number(item.total); });
     return { ...result, saldo: openingBalance + result.masuk - result.keluar - result.barang };
   }, [transactions, openingBalance]);
 
-  function save(next) {
-    setTransactions(next);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  function applyLedgerState(state) {
+    setTransactions(state.transactions);
+    setOpeningBalance(state.openingBalance);
+    setOpeningBalanceInput(String(Math.round(state.openingBalance)));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.transactions));
+    localStorage.setItem(OPENING_BALANCE_KEY, String(state.openingBalance));
+  }
+
+  async function updateLedger(payload) {
+    const response = await fetch('/api/ledger', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Data kas belum dapat disimpan.');
+    return result;
+  }
+
+  async function migrateLocalData() {
+    if (!legacyData) return;
+    setNotice('Mengirim data lama ke database…');
+    try {
+      const state = await updateLedger({ action: 'import-local-data', ...legacyData });
+      applyLedgerState(state);
+      setLegacyData(null);
+      setNotice('Data lama sudah dibagikan ke semua perangkat.');
+    } catch (error) {
+      setNotice(error.message || 'Data lama belum dapat dikirim.');
+    }
   }
 
   async function submitLogin(event) {
@@ -84,7 +147,7 @@ export default function App() {
     }
   }
 
-  function submitTransaction(event) {
+  async function submitTransaction(event) {
     event.preventDefault();
     const amount = Number(form.amount);
     const qty = form.type === 'barang' ? Number(form.qty) : 1;
@@ -93,27 +156,43 @@ export default function App() {
       setNotice('Nominal dan jumlah harus berupa angka yang valid.');
       return;
     }
-    save([{ id: crypto.randomUUID(), type: form.type, date: form.date,
-      description: form.description.trim(), qty, amount, total }, ...transactions]);
-    setForm({ ...form, description: '', amount: '', qty: 1 });
-    setNotice('Catatan tersimpan di browser ini.');
+    try {
+      const state = await updateLedger({ action: 'add-transaction', transaction: {
+        id: crypto.randomUUID(), type: form.type, date: form.date,
+        description: form.description.trim(), qty, amount, total,
+      } });
+      applyLedgerState(state);
+      setForm({ ...form, description: '', amount: '', qty: 1 });
+      setNotice('Catatan tersimpan dan dibagikan ke semua perangkat.');
+    } catch (error) {
+      setNotice(error.message || 'Catatan belum dapat disimpan.');
+    }
   }
 
-  function removeTransaction(id) {
-    save(transactions.filter(item => item.id !== id));
-    setNotice('Catatan dihapus.');
+  async function removeTransaction(id) {
+    try {
+      const state = await updateLedger({ action: 'delete-transaction', id });
+      applyLedgerState(state);
+      setNotice('Catatan dihapus dari semua perangkat.');
+    } catch (error) {
+      setNotice(error.message || 'Catatan belum dapat dihapus.');
+    }
   }
 
-  function saveOpeningBalance(event) {
+  async function saveOpeningBalance(event) {
     event.preventDefault();
     const value = Number(openingBalanceInput);
     if (!Number.isFinite(value) || value < 0) {
       setNotice('Saldo awal harus berupa angka Rp0 atau lebih.');
       return;
     }
-    localStorage.setItem(OPENING_BALANCE_KEY, String(value));
-    setOpeningBalance(value);
-    setNotice('Saldo awal berhasil disimpan.');
+    try {
+      const state = await updateLedger({ action: 'opening-balance', value });
+      applyLedgerState(state);
+      setNotice('Saldo awal tersimpan dan dibagikan ke semua perangkat.');
+    } catch (error) {
+      setNotice(error.message || 'Saldo awal belum dapat disimpan.');
+    }
   }
 
   const visible = filter === 'semua' ? transactions : transactions.filter(item => item.type === filter);
@@ -126,12 +205,14 @@ export default function App() {
       </button>
     </header>
     <main>
+      {dataLoading && !notice && <div className="notice" role="status">Memuat data kas…</div>}
       {notice && <div className="notice" role="status">{notice}</div>}
       {admin ? <section className="admin-panel">
         {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Masuk untuk mencatat pemasukan dan pengeluaran kas.</p>
           <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary" disabled={loginPending}>{loginPending ? 'Memeriksa…' : 'Masuk'}</button></form>
         </div> : <>
           <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={logout}>Keluar admin</button></div>
+          {legacyData && <div className="notice" role="status"><span>Data lama tersimpan di perangkat ini. </span><button className="outline" type="button" onClick={migrateLocalData}>Kirim ke database bersama</button></div>}
           <form className="form entry-form opening-balance-form" onSubmit={saveOpeningBalance}>
             <label className="wide">Saldo kas (Rp)<input type="text" inputMode="numeric" value={formatRibuan(openingBalanceInput)} onChange={e => setOpeningBalanceInput(onlyDigits(e.target.value))} required /></label>
             <div className="wide"><button className="outline">Simpan saldo awal</button></div>
