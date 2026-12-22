@@ -255,7 +255,7 @@ export default function App() {
       {dataLoading && !notice && <div className="notice" role="status">Memuat data kas…</div>}
       {notice && <div className="notice" role="status">{notice}</div>}
       {admin ? <section className="admin-panel">
-        {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Masuk untuk mencatat pemasukan dan pengeluaran kas.</p>
+        {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Gunakan akun pengelola untuk mencatat dan mengelola kas warga.</p>
           <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary" disabled={loginPending}>{loginPending ? 'Memeriksa…' : 'Masuk'}</button></form>
         </div> : <>
           <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={logout}>Keluar admin</button></div>
