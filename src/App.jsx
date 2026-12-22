@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 const TYPES = { masuk: 'Pemasukan', keluar: 'Pengeluaran', barang: 'Pembelian barang' };
 const STORAGE_KEY = 'kasmawar.transactions.v1';
@@ -28,6 +28,9 @@ export default function App() {
   const [loginPending, setLoginPending] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
   const [legacyData, setLegacyData] = useState(null);
+  const ledgerVersion = useRef(0);
+  const transactionsRef = useRef(transactions);
+  const openingBalanceRef = useRef(openingBalance);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
 
@@ -37,6 +40,47 @@ export default function App() {
       .then(result => setLoggedIn(Boolean(result?.authenticated)))
       .catch(() => setLoggedIn(false));
   }, []);
+
+  useEffect(() => {
+    if (dataLoading) return undefined;
+    let active = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (!active || inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      const versionAtStart = ledgerVersion.current;
+      try {
+        const response = await fetch('/api/ledger', { credentials: 'same-origin', cache: 'no-store' });
+        if (!response.ok) return;
+        const state = await response.json();
+        if (!active || versionAtStart !== ledgerVersion.current) return;
+        if (state.transactions.length || state.openingBalance > 0) setLegacyData(null);
+
+        if (JSON.stringify(transactionsRef.current) !== JSON.stringify(state.transactions)) {
+          transactionsRef.current = state.transactions;
+          setTransactions(state.transactions);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.transactions));
+        }
+        if (openingBalanceRef.current !== state.openingBalance) {
+          openingBalanceRef.current = state.openingBalance;
+          setOpeningBalance(state.openingBalance);
+          setOpeningBalanceInput(String(Math.round(state.openingBalance)));
+          localStorage.setItem(OPENING_BALANCE_KEY, String(state.openingBalance));
+        }
+      } catch {
+        // Keep the last loaded ledger visible if a background refresh briefly fails.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const interval = window.setInterval(refresh, 10_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [dataLoading]);
 
   useEffect(() => {
     fetch('/api/ledger', { credentials: 'same-origin' })
@@ -81,6 +125,8 @@ export default function App() {
   }, [transactions, openingBalance]);
 
   function applyLedgerState(state) {
+    transactionsRef.current = state.transactions;
+    openingBalanceRef.current = state.openingBalance;
     setTransactions(state.transactions);
     setOpeningBalance(state.openingBalance);
     setOpeningBalanceInput(String(Math.round(state.openingBalance)));
@@ -89,6 +135,7 @@ export default function App() {
   }
 
   async function updateLedger(payload) {
+    ledgerVersion.current += 1;
     const response = await fetch('/api/ledger', {
       method: 'POST',
       credentials: 'same-origin',

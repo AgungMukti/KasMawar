@@ -30,4 +30,4 @@ Sambungkan database bersama lewat **Vercel → proyek → Storage → Create Dat
 
 ## Catatan penyimpanan
 
-Login admin diverifikasi di Vercel Function dan memakai cookie sesi `HttpOnly` yang berumur delapan jam. Saldo awal dan transaksi disimpan di Neon Postgres; warga dapat membaca data bersama, sedangkan perubahan memerlukan sesi admin. Setelah database pertama kali tersambung, login dari perangkat admin yang masih menyimpan data lama lalu tekan **Kirim ke database bersama** untuk memindahkan saldo dan transaksi lama satu kali.
+Login admin diverifikasi di Vercel Function dan memakai cookie sesi `HttpOnly` yang berumur delapan jam. Saldo awal dan transaksi disimpan di Neon Postgres; warga dapat membaca data bersama, sedangkan perubahan memerlukan sesi admin. Halaman yang sedang terbuka mengambil perubahan terbaru setiap 10 detik dan saat kembali aktif. Setelah database pertama kali tersambung, login dari perangkat admin yang masih menyimpan data lama lalu tekan **Kirim ke database bersama** untuk memindahkan saldo dan transaksi lama satu kali.
