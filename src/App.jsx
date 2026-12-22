@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 const TYPES = { masuk: 'Pemasukan', keluar: 'Pengeluaran', barang: 'Pembelian barang' };
 const STORAGE_KEY = 'kasmawar.transactions.v1';
@@ -34,6 +36,7 @@ export default function App() {
   const openingBalanceRef = useRef(openingBalance);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
+  const [reportMonth, setReportMonth] = useState(() => dateToday().slice(0, 7));
 
   useEffect(() => {
     fetch('/api/auth', { credentials: 'same-origin' })
@@ -124,6 +127,118 @@ export default function App() {
     transactions.forEach(item => { result[item.type] += Number(item.total); });
     return { ...result, saldo: openingBalance + result.masuk - result.keluar - result.barang };
   }, [transactions, openingBalance]);
+
+  const monthlyReport = useMemo(() => {
+    const monthTransactions = transactions
+      .filter(item => item.date.slice(0, 7) === reportMonth)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const previousTransactions = transactions.filter(item => item.date.slice(0, 7) < reportMonth);
+    const before = previousTransactions.reduce((balance, item) => {
+      const value = Number(item.total);
+      return balance + (item.type === 'masuk' ? value : -value);
+    }, openingBalance);
+    const sum = { masuk: 0, keluar: 0, barang: 0 };
+    monthTransactions.forEach(item => { sum[item.type] += Number(item.total); });
+    return {
+      transactions: monthTransactions,
+      opening: before,
+      ...sum,
+      closing: before + sum.masuk - sum.keluar - sum.barang,
+    };
+  }, [transactions, openingBalance, reportMonth]);
+
+  const reportMonthLabel = reportMonth
+    ? new Date(`${reportMonth}-01T12:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
+    : '';
+
+  function exportMonthlyReport() {
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(18);
+    pdf.setTextColor(100, 39, 64);
+    pdf.text('Laporan Kas Warga', 14, 18);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(11);
+    pdf.setTextColor(70, 65, 68);
+    pdf.text(`Periode: ${reportMonthLabel}`, 14, 26);
+    pdf.text('KasMawar - RT 005/013', 14, 32);
+    pdf.setFontSize(8);
+    pdf.setTextColor(125, 118, 122);
+    pdf.text(`Dibuat: ${new Date().toLocaleString('id-ID')}`, 14, 38);
+
+    autoTable(pdf, {
+      startY: 44,
+      head: [['Ringkasan', 'Jumlah']],
+      body: [
+        ['Saldo awal periode', money(monthlyReport.opening)],
+        ['Pemasukan', money(monthlyReport.masuk)],
+        ['Pengeluaran', money(monthlyReport.keluar)],
+        ['Pembelian barang', money(monthlyReport.barang)],
+        ['Saldo akhir periode', money(monthlyReport.closing)],
+      ],
+      theme: 'grid',
+      headStyles: { fillColor: [100, 39, 64], textColor: 255 },
+      styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.5 },
+      columnStyles: { 1: { halign: 'right' } },
+    });
+
+    const rows = monthlyReport.transactions.map(item => [
+      new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID'),
+      TYPES[item.type],
+      item.description,
+      item.type === 'barang' ? `${item.qty} x ${money(item.amount)}` : '-',
+      money(item.total),
+    ]);
+    autoTable(pdf, {
+      startY: pdf.lastAutoTable.finalY + 8,
+      head: [['Tanggal', 'Jenis', 'Keterangan', 'Jumlah / Harga', 'Total']],
+      body: rows.length ? rows : [['-', '-', 'Tidak ada transaksi pada periode ini', '-', money(0)]],
+      theme: 'striped',
+      headStyles: { fillColor: [150, 60, 97], textColor: 255 },
+      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.2, overflow: 'linebreak' },
+      columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 28 }, 2: { cellWidth: 'auto' }, 3: { cellWidth: 34 }, 4: { cellWidth: 32, halign: 'right' } },
+      didDrawPage: () => {
+        const pageCount = pdf.getNumberOfPages();
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(8);
+        pdf.setTextColor(125, 118, 122);
+        pdf.text(`KasMawar - Halaman ${pageCount}`, 14, pdf.internal.pageSize.height - 8);
+      },
+    });
+    pdf.save(`kasmawar-rekap-${reportMonth}.pdf`);
+  }
+
+  function exportMonthlyCsv() {
+    const escapeCsv = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const rows = [
+      ['Laporan Kas Warga', 'KasMawar - RT 005/013'],
+      ['Periode', reportMonthLabel],
+      ['Saldo awal periode', monthlyReport.opening],
+      ['Pemasukan', monthlyReport.masuk],
+      ['Pengeluaran', monthlyReport.keluar],
+      ['Pembelian barang', monthlyReport.barang],
+      ['Saldo akhir periode', monthlyReport.closing],
+      [],
+      ['Tanggal', 'Jenis', 'Keterangan', 'Jumlah', 'Harga satuan', 'Total'],
+      ...monthlyReport.transactions.map(item => [
+        item.date,
+        TYPES[item.type],
+        item.description,
+        item.type === 'barang' ? item.qty : '',
+        item.type === 'barang' ? item.amount : '',
+        item.total,
+      ]),
+    ];
+    const csv = `\uFEFF${rows.map(row => row.map(escapeCsv).join(';')).join('\r\n')}`;
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `kasmawar-rekap-${reportMonth}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   function applyLedgerState(state) {
     transactionsRef.current = state.transactions;
@@ -273,6 +388,23 @@ export default function App() {
             <label>{form.type === 'barang' ? 'Harga satuan (Rp)' : 'Nominal (Rp)'}<input type="text" inputMode="numeric" value={formatRibuan(form.amount)} onChange={e => setForm({ ...form, amount: onlyDigits(e.target.value) })} required /></label>
             <div className="wide"><button className="primary">Simpan catatan</button></div>
           </form>
+          <section className="monthly-report">
+            <div className="report-heading"><div><div className="eyebrow">LAPORAN</div><h2>Rekap bulanan</h2><p>Ringkasan kas dan rincian transaksi untuk satu periode.</p></div><div className="report-actions"><button className="outline report-export" type="button" onClick={exportMonthlyCsv}>Ekspor CSV</button><button className="primary report-export" type="button" onClick={exportMonthlyReport}>Ekspor PDF</button></div></div>
+            <label className="report-period">Pilih bulan<input type="month" value={reportMonth} onChange={event => setReportMonth(event.target.value)} /></label>
+            <div className="report-summary">
+              <article><small>Saldo awal periode</small><b>{money(monthlyReport.opening)}</b></article>
+              <article><small>Pemasukan</small><b className="positive">{money(monthlyReport.masuk)}</b></article>
+              <article><small>Pengeluaran</small><b>{money(monthlyReport.keluar)}</b></article>
+              <article><small>Pembelian barang</small><b>{money(monthlyReport.barang)}</b></article>
+              <article className="report-closing"><small>Saldo akhir periode</small><b>{money(monthlyReport.closing)}</b></article>
+            </div>
+            <div className="report-table-wrap">
+              <table className="report-table">
+                <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th>Jumlah / harga</th><th>Total</th></tr></thead>
+                <tbody>{monthlyReport.transactions.length ? monthlyReport.transactions.map(item => <tr key={item.id}><td>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</td><td>{TYPES[item.type]}</td><td>{item.description}</td><td>{item.type === 'barang' ? `${item.qty} x ${money(item.amount)}` : '-'}</td><td>{money(item.total)}</td></tr>) : <tr><td className="report-empty" colSpan="5">Belum ada transaksi pada bulan ini.</td></tr>}</tbody>
+              </table>
+            </div>
+          </section>
         </>}
       </section> : <>
         <section className="hero"><div><p className="hero-label">Saldo kas saat ini</p><h1>{money(totals.saldo)}</h1></div></section>
