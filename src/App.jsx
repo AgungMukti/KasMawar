@@ -45,7 +45,7 @@ export default function App() {
   function submitLogin(event) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    if (values.get('user') === 'rtmawar' && values.get('password') === 'ganti123') {
+    if (values.get('user') === 'rtmawar' && values.get('password') === 'Mawar2026') {
       setLoggedIn(true); setNotice('');
     } else setNotice('Nama pengguna atau kata sandi salah.');
   }
@@ -96,7 +96,6 @@ export default function App() {
       {admin ? <section className="admin-panel">
         {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Masuk untuk mencatat pemasukan dan pengeluaran kas.</p>
           <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary">Masuk</button></form>
-          <p className="demo-hint">Login demo lokal: <b>rtmawar</b> / <b>ganti123</b></p>
         </div> : <>
           <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={() => setLoggedIn(false)}>Keluar admin</button></div>
           <form className="form entry-form opening-balance-form" onSubmit={saveOpeningBalance}>
