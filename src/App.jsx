@@ -37,6 +37,8 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '', proof: '' });
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [proofPreview, setProofPreview] = useState(null);
+  const [proofProcessing, setProofProcessing] = useState(false);
   const [reportMonth, setReportMonth] = useState(() => dateToday().slice(0, 7));
 
   useEffect(() => {
@@ -357,6 +359,7 @@ export default function App() {
       setNotice('Ukuran foto maksimal 8 MB.');
       return;
     }
+    setProofProcessing(true);
     try {
       const source = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -370,7 +373,7 @@ export default function App() {
         preview.onerror = () => reject(new Error('Foto bukti tidak valid.'));
         preview.src = source;
       });
-      const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+      const scale = Math.min(1, 1000 / Math.max(image.width, image.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(image.width * scale));
       canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -378,12 +381,14 @@ export default function App() {
       context.fillStyle = '#fff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const proof = canvas.toDataURL('image/jpeg', 0.78);
-      if (proof.length > 2700000) throw new Error('Foto terlalu besar setelah diproses. Pilih foto lain.');
+      const proof = canvas.toDataURL('image/jpeg', 0.62);
+      if (proof.length > 1000000) throw new Error('Foto masih terlalu besar setelah diproses. Coba foto dengan resolusi lebih rendah.');
       setForm(current => ({ ...current, proof }));
       setNotice('Foto bukti siap disimpan bersama transaksi.');
     } catch (error) {
       setNotice(error.message || 'Foto bukti belum dapat diproses.');
+    } finally {
+      setProofProcessing(false);
     }
   }
 
@@ -442,8 +447,8 @@ export default function App() {
             <label className="wide">Keterangan / nama barang<input maxLength="100" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} required /></label>
             {form.type === 'barang' && <label>Jumlah barang<input type="number" min="1" step="any" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} required /></label>}
             <label>{form.type === 'barang' ? 'Harga satuan (Rp)' : 'Nominal (Rp)'}<input type="text" inputMode="numeric" value={formatRibuan(form.amount)} onChange={e => setForm({ ...form, amount: onlyDigits(e.target.value) })} required /></label>
-            {['masuk', 'keluar'].includes(form.type) && <label className="wide proof-field">Bukti pembayaran (foto, opsional)<input type="file" accept="image/*" onChange={event => selectProof(event.target.files?.[0])} />{form.proof && <span className="proof-ready">Bukti terlampir · <a href={form.proof} target="_blank" rel="noreferrer">Lihat foto</a><button className="delete" type="button" onClick={() => setForm(current => ({ ...current, proof: '' }))}>Hapus foto</button></span>}</label>}
-            <div className="wide form-actions"><button className="primary">{editingTransaction ? 'Simpan perubahan' : 'Simpan catatan'}</button>{editingTransaction && <button className="outline" type="button" onClick={cancelEdit}>Batal</button>}</div>
+            {['masuk', 'keluar'].includes(form.type) && <label className="wide proof-field">Bukti pembayaran (foto, opsional)<input type="file" accept="image/*" onChange={event => selectProof(event.target.files?.[0])} />{proofProcessing && <span className="proof-ready">Memproses foto…</span>}{form.proof && <span className="proof-ready">Bukti terlampir · <button className="proof-link" type="button" onClick={() => setProofPreview(form.proof)}>Lihat foto</button><button className="delete" type="button" onClick={() => setForm(current => ({ ...current, proof: '' }))}>Hapus foto</button></span>}</label>}
+            <div className="wide form-actions"><button className="primary" disabled={proofProcessing}>{proofProcessing ? 'Memproses foto…' : editingTransaction ? 'Simpan perubahan' : 'Simpan catatan'}</button>{editingTransaction && <button className="outline" type="button" onClick={cancelEdit}>Batal</button>}</div>
           </form>
           <section className="monthly-report">
             <div className="report-heading"><div><div className="eyebrow">LAPORAN</div><h2>Rekap bulanan</h2><p>Ringkasan kas dan rincian transaksi untuk satu periode.</p></div><div className="report-actions"><button className="outline report-export" type="button" onClick={exportMonthlyCsv}>Ekspor CSV</button><button className="primary report-export" type="button" onClick={exportMonthlyReport}>Ekspor PDF</button></div></div>
@@ -468,10 +473,11 @@ export default function App() {
         <section className="summary" aria-label="Ringkasan kas">{Object.entries(TYPES).map(([key, label]) => <article className="summary-card" key={key}><span className={`dot ${key}`} /><small>{label}</small><b>{money(totals[key])}</b></article>)}</section>
         <section className="activity"><div className="section-heading"><div><h2>Riwayat transaksi</h2></div>{loggedIn && <button className="primary new-entry-button" onClick={() => { setAdmin(true); setNotice(''); }}>+ Buat catatan baru</button>}</div>
           <div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div>
-          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.proof && <> · <a className="proof-link" href={item.proof} target="_blank" rel="noreferrer">Lihat bukti</a></>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
+          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.proof && <> · <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button></>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
         </section>
       </>}
       <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
     </main>
+    {proofPreview && <div className="proof-modal" role="dialog" aria-modal="true" aria-label="Pratinjau bukti pembayaran" onClick={() => setProofPreview(null)}><div className="proof-modal-card" onClick={event => event.stopPropagation()}><button className="outline proof-close" type="button" onClick={() => setProofPreview(null)}>Tutup</button><img src={proofPreview} alt="Bukti pembayaran" /></div></div>}
   </>;
 }

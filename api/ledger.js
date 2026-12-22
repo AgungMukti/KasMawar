@@ -42,7 +42,7 @@ function validTransaction(item) {
 
 function validProof(item) {
   return !item.proof || (['masuk', 'keluar'].includes(item.type)
-    && typeof item.proof === 'string' && item.proof.length <= 2800000
+    && typeof item.proof === 'string' && item.proof.length <= 1100000
     && /^data:image\/(jpeg|png|webp);base64,/.test(item.proof));
 }
 
