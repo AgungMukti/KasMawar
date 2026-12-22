@@ -9,3 +9,4 @@
 .back-arrow{display:block;width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
 .new-entry-button{padding:10px 14px}
 @media(max-width:600px){.new-entry-button{padding:9px 11px;font-size:10px}}
+.password-field{position:relative;display:block}.password-field input{padding-right:42px!important}.password-toggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:30px;height:30px;padding:5px;border:0;border-radius:6px;background:transparent;color:#81777d}.password-toggle:hover{background:#f5eef1;color:var(--plum)}.password-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}

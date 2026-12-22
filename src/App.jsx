@@ -26,6 +26,7 @@ export default function App() {
   const [admin, setAdmin] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginPending, setLoginPending] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [dataLoading, setDataLoading] = useState(true);
   const [legacyData, setLegacyData] = useState(null);
   const ledgerVersion = useRef(0);
@@ -256,7 +257,7 @@ export default function App() {
       {notice && <div className="notice" role="status">{notice}</div>}
       {admin ? <section className="admin-panel">
         {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Gunakan akun pengelola untuk mencatat dan mengelola kas warga.</p>
-          <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary" disabled={loginPending}>{loginPending ? 'Memeriksa…' : 'Masuk'}</button></form>
+          <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<span className="password-field"><input name="password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required /><button className="password-toggle" type="button" aria-label={passwordVisible ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'} aria-pressed={passwordVisible} onClick={() => setPasswordVisible(!passwordVisible)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{passwordVisible && <path d="m3 3 18 18" />}</svg></button></span></label><button className="primary" disabled={loginPending}>{loginPending ? 'Memeriksa…' : 'Masuk'}</button></form>
         </div> : <>
           <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={logout}>Keluar admin</button></div>
           {legacyData && <div className="notice" role="status"><span>Data lama tersimpan di perangkat ini. </span><button className="outline" type="button" onClick={migrateLocalData}>Kirim ke database bersama</button></div>}
