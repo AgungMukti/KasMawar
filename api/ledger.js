@@ -92,6 +92,24 @@ async function handler(request) {
       return json(await getState(sql));
     }
 
+    if (body.action === 'update-transaction') {
+      const item = body.transaction;
+      if (!validTransaction(item)) return json({ error: 'Data transaksi tidak valid.' }, 400);
+      const qty = Number(item.qty);
+      const amount = Number(item.amount);
+      const total = qty * amount;
+      if (!Number.isFinite(total) || total <= 0 || total > 999999999999999999) {
+        return json({ error: 'Total transaksi tidak valid.' }, 400);
+      }
+      const updated = await sql`UPDATE kasmawar_transactions
+        SET type = ${item.type}, date = ${item.date}, description = ${item.description.trim()},
+            qty = ${qty}, amount = ${amount}, total = ${total}
+        WHERE id = ${item.id}
+        RETURNING id`;
+      if (!updated.length) return json({ error: 'Transaksi tidak ditemukan.' }, 404);
+      return json(await getState(sql));
+    }
+
     if (body.action === 'delete-transaction') {
       if (typeof body.id !== 'string' || body.id.length > 100) return json({ error: 'ID transaksi tidak valid.' }, 400);
       await sql`DELETE FROM kasmawar_transactions WHERE id = ${body.id}`;

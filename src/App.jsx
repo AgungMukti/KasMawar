@@ -36,6 +36,7 @@ export default function App() {
   const openingBalanceRef = useRef(openingBalance);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
+  const [editingTransaction, setEditingTransaction] = useState(null);
   const [reportMonth, setReportMonth] = useState(() => dateToday().slice(0, 7));
 
   useEffect(() => {
@@ -320,16 +321,30 @@ export default function App() {
       return;
     }
     try {
-      const state = await updateLedger({ action: 'add-transaction', transaction: {
-        id: crypto.randomUUID(), type: form.type, date: form.date,
+      const state = await updateLedger({ action: editingTransaction ? 'update-transaction' : 'add-transaction', transaction: {
+        id: editingTransaction || crypto.randomUUID(), type: form.type, date: form.date,
         description: form.description.trim(), qty, amount, total,
       } });
       applyLedgerState(state);
+      setEditingTransaction(null);
       setForm({ ...form, description: '', amount: '', qty: 1 });
-      setNotice('Catatan tersimpan dan dibagikan ke semua perangkat.');
+      setNotice(editingTransaction ? 'Perubahan transaksi tersimpan dan dibagikan ke semua perangkat.' : 'Catatan tersimpan dan dibagikan ke semua perangkat.');
     } catch (error) {
       setNotice(error.message || 'Catatan belum dapat disimpan.');
     }
+  }
+
+  function editTransaction(item) {
+    setEditingTransaction(item.id);
+    setForm({ type: item.type, date: item.date, description: item.description, qty: item.qty, amount: String(Math.round(item.amount)) });
+    setAdmin(true);
+    setNotice('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    setEditingTransaction(null);
+    setForm({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
   }
 
   async function removeTransaction(id) {
@@ -381,12 +396,13 @@ export default function App() {
             <div className="wide"><button className="outline">Simpan saldo awal</button></div>
           </form>
           <form className="form entry-form" onSubmit={submitTransaction}>
+            {editingTransaction && <div className="wide edit-banner">Sedang mengedit transaksi <button className="outline" type="button" onClick={cancelEdit}>Batalkan edit</button></div>}
             <label>Jenis transaksi<select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label>Tanggal<input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} required /></label>
             <label className="wide">Keterangan / nama barang<input maxLength="100" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} required /></label>
             {form.type === 'barang' && <label>Jumlah barang<input type="number" min="1" step="any" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} required /></label>}
             <label>{form.type === 'barang' ? 'Harga satuan (Rp)' : 'Nominal (Rp)'}<input type="text" inputMode="numeric" value={formatRibuan(form.amount)} onChange={e => setForm({ ...form, amount: onlyDigits(e.target.value) })} required /></label>
-            <div className="wide"><button className="primary">Simpan catatan</button></div>
+            <div className="wide form-actions"><button className="primary">{editingTransaction ? 'Simpan perubahan' : 'Simpan catatan'}</button>{editingTransaction && <button className="outline" type="button" onClick={cancelEdit}>Batal</button>}</div>
           </form>
           <section className="monthly-report">
             <div className="report-heading"><div><div className="eyebrow">LAPORAN</div><h2>Rekap bulanan</h2><p>Ringkasan kas dan rincian transaksi untuk satu periode.</p></div><div className="report-actions"><button className="outline report-export" type="button" onClick={exportMonthlyCsv}>Ekspor CSV</button><button className="primary report-export" type="button" onClick={exportMonthlyReport}>Ekspor PDF</button></div></div>
@@ -411,7 +427,7 @@ export default function App() {
         <section className="summary" aria-label="Ringkasan kas">{Object.entries(TYPES).map(([key, label]) => <article className="summary-card" key={key}><span className={`dot ${key}`} /><small>{label}</small><b>{money(totals[key])}</b></article>)}</section>
         <section className="activity"><div className="section-heading"><div><h2>Riwayat transaksi</h2></div>{loggedIn && <button className="primary new-entry-button" onClick={() => { setAdmin(true); setNotice(''); }}>+ Buat catatan baru</button>}</div>
           <div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div>
-          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
+          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
         </section>
       </>}
       <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
