@@ -35,7 +35,7 @@ export default function App() {
   const transactionsRef = useRef(transactions);
   const openingBalanceRef = useRef(openingBalance);
   const [notice, setNotice] = useState('');
-  const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
+  const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '', proof: '' });
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [reportMonth, setReportMonth] = useState(() => dateToday().slice(0, 7));
 
@@ -323,11 +323,11 @@ export default function App() {
     try {
       const state = await updateLedger({ action: editingTransaction ? 'update-transaction' : 'add-transaction', transaction: {
         id: editingTransaction || crypto.randomUUID(), type: form.type, date: form.date,
-        description: form.description.trim(), qty, amount, total,
+        description: form.description.trim(), qty, amount, total, proof: form.proof,
       } });
       applyLedgerState(state);
       setEditingTransaction(null);
-      setForm({ ...form, description: '', amount: '', qty: 1 });
+      setForm({ ...form, description: '', amount: '', qty: 1, proof: '' });
       setNotice(editingTransaction ? 'Perubahan transaksi tersimpan dan dibagikan ke semua perangkat.' : 'Catatan tersimpan dan dibagikan ke semua perangkat.');
     } catch (error) {
       setNotice(error.message || 'Catatan belum dapat disimpan.');
@@ -336,7 +336,7 @@ export default function App() {
 
   function editTransaction(item) {
     setEditingTransaction(item.id);
-    setForm({ type: item.type, date: item.date, description: item.description, qty: item.qty, amount: String(Math.round(item.amount)) });
+    setForm({ type: item.type, date: item.date, description: item.description, qty: item.qty, amount: String(Math.round(item.amount)), proof: item.proof || '' });
     setAdmin(true);
     setNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -344,7 +344,47 @@ export default function App() {
 
   function cancelEdit() {
     setEditingTransaction(null);
-    setForm({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
+    setForm({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '', proof: '' });
+  }
+
+  async function selectProof(file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setNotice('Pilih file gambar sebagai bukti pembayaran.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setNotice('Ukuran foto maksimal 8 MB.');
+      return;
+    }
+    try {
+      const source = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Foto bukti belum dapat dibaca.'));
+        reader.readAsDataURL(file);
+      });
+      const image = await new Promise((resolve, reject) => {
+        const preview = new Image();
+        preview.onload = () => resolve(preview);
+        preview.onerror = () => reject(new Error('Foto bukti tidak valid.'));
+        preview.src = source;
+      });
+      const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const proof = canvas.toDataURL('image/jpeg', 0.78);
+      if (proof.length > 2700000) throw new Error('Foto terlalu besar setelah diproses. Pilih foto lain.');
+      setForm(current => ({ ...current, proof }));
+      setNotice('Foto bukti siap disimpan bersama transaksi.');
+    } catch (error) {
+      setNotice(error.message || 'Foto bukti belum dapat diproses.');
+    }
   }
 
   async function removeTransaction(id) {
@@ -397,11 +437,12 @@ export default function App() {
           </form>
           <form className="form entry-form" onSubmit={submitTransaction}>
             {editingTransaction && <div className="wide edit-banner">Sedang mengedit transaksi <button className="outline" type="button" onClick={cancelEdit}>Batalkan edit</button></div>}
-            <label>Jenis transaksi<select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+            <label>Jenis transaksi<select value={form.type} onChange={e => setForm({ ...form, type: e.target.value, proof: e.target.value === 'barang' ? '' : form.proof })}>{Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
             <label>Tanggal<input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} required /></label>
             <label className="wide">Keterangan / nama barang<input maxLength="100" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} required /></label>
             {form.type === 'barang' && <label>Jumlah barang<input type="number" min="1" step="any" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} required /></label>}
             <label>{form.type === 'barang' ? 'Harga satuan (Rp)' : 'Nominal (Rp)'}<input type="text" inputMode="numeric" value={formatRibuan(form.amount)} onChange={e => setForm({ ...form, amount: onlyDigits(e.target.value) })} required /></label>
+            {['masuk', 'keluar'].includes(form.type) && <label className="wide proof-field">Bukti pembayaran (foto, opsional)<input type="file" accept="image/*" onChange={event => selectProof(event.target.files?.[0])} />{form.proof && <span className="proof-ready">Bukti terlampir · <a href={form.proof} target="_blank" rel="noreferrer">Lihat foto</a><button className="delete" type="button" onClick={() => setForm(current => ({ ...current, proof: '' }))}>Hapus foto</button></span>}</label>}
             <div className="wide form-actions"><button className="primary">{editingTransaction ? 'Simpan perubahan' : 'Simpan catatan'}</button>{editingTransaction && <button className="outline" type="button" onClick={cancelEdit}>Batal</button>}</div>
           </form>
           <section className="monthly-report">
@@ -427,7 +468,7 @@ export default function App() {
         <section className="summary" aria-label="Ringkasan kas">{Object.entries(TYPES).map(([key, label]) => <article className="summary-card" key={key}><span className={`dot ${key}`} /><small>{label}</small><b>{money(totals[key])}</b></article>)}</section>
         <section className="activity"><div className="section-heading"><div><h2>Riwayat transaksi</h2></div>{loggedIn && <button className="primary new-entry-button" onClick={() => { setAdmin(true); setNotice(''); }}>+ Buat catatan baru</button>}</div>
           <div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div>
-          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
+          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.proof && <> · <a className="proof-link" href={item.proof} target="_blank" rel="noreferrer">Lihat bukti</a></>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
         </section>
       </>}
       <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
