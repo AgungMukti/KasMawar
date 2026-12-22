@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 const TYPES = { masuk: 'Pemasukan', keluar: 'Pengeluaran', barang: 'Pembelian barang' };
 const STORAGE_KEY = 'kasmawar.transactions.v1';
@@ -28,8 +28,16 @@ export default function App() {
   const [filter, setFilter] = useState('semua');
   const [admin, setAdmin] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
+  const [loginPending, setLoginPending] = useState(false);
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
+
+  useEffect(() => {
+    fetch('/api/auth', { credentials: 'same-origin' })
+      .then(response => response.ok ? response.json() : null)
+      .then(result => setLoggedIn(Boolean(result?.authenticated)))
+      .catch(() => setLoggedIn(false));
+  }, []);
 
   const totals = useMemo(() => {
     const result = { masuk: 0, keluar: 0, barang: 0 };
@@ -42,12 +50,38 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   }
 
-  function submitLogin(event) {
+  async function submitLogin(event) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    if (values.get('user') === 'rtmawar' && values.get('password') === 'Mawar2026') {
-      setLoggedIn(true); setNotice('');
-    } else setNotice('Nama pengguna atau kata sandi salah.');
+    const formElement = event.currentTarget;
+    const values = new FormData(formElement);
+    setLoginPending(true);
+    try {
+      const response = await fetch('/api/auth', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: values.get('user'), password: values.get('password') }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Login gagal.');
+      setLoggedIn(true);
+      setNotice('');
+      formElement.reset();
+    } catch (error) {
+      setNotice(error.message || 'Tidak dapat menghubungi layanan login.');
+    } finally {
+      setLoginPending(false);
+    }
+  }
+
+  async function logout() {
+    try {
+      await fetch('/api/auth', { method: 'DELETE', credentials: 'same-origin' });
+    } finally {
+      setLoggedIn(false);
+      setAdmin(false);
+      setNotice('');
+    }
   }
 
   function submitTransaction(event) {
@@ -95,9 +129,9 @@ export default function App() {
       {notice && <div className="notice" role="status">{notice}</div>}
       {admin ? <section className="admin-panel">
         {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Masuk untuk mencatat pemasukan dan pengeluaran kas.</p>
-          <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary">Masuk</button></form>
+          <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary" disabled={loginPending}>{loginPending ? 'Memeriksa…' : 'Masuk'}</button></form>
         </div> : <>
-          <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={() => setLoggedIn(false)}>Keluar admin</button></div>
+          <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={logout}>Keluar admin</button></div>
           <form className="form entry-form opening-balance-form" onSubmit={saveOpeningBalance}>
             <label className="wide">Saldo kas (Rp)<input type="text" inputMode="numeric" value={formatRibuan(openingBalanceInput)} onChange={e => setOpeningBalanceInput(onlyDigits(e.target.value))} required /></label>
             <div className="wide"><button className="outline">Simpan saldo awal</button></div>
