@@ -1,0 +1,126 @@
+import React, { useMemo, useState } from 'react';
+
+const TYPES = { masuk: 'Pemasukan', keluar: 'Pengeluaran', barang: 'Pembelian barang' };
+const STORAGE_KEY = 'kasmawar.transactions.v1';
+const OPENING_BALANCE_KEY = 'kasmawar.openingBalance.v1';
+const money = value => new Intl.NumberFormat('id-ID', {
+  style: 'currency', currency: 'IDR', minimumFractionDigits: 0, maximumFractionDigits: 0,
+}).format(value);
+const dateToday = () => new Date().toLocaleDateString('sv-SE');
+const onlyDigits = text => text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, 15);
+const formatRibuan = digits => digits ? Number(digits).toLocaleString('id-ID') : '';
+
+function readTransactions() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  }
+  catch { return []; }
+}
+
+export default function App() {
+  const [transactions, setTransactions] = useState(readTransactions);
+  const [openingBalance, setOpeningBalance] = useState(() => {
+    const saved = Number(localStorage.getItem(OPENING_BALANCE_KEY) || 0);
+    return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+  });
+  const [openingBalanceInput, setOpeningBalanceInput] = useState(() => String(Math.round(openingBalance)));
+  const [filter, setFilter] = useState('semua');
+  const [admin, setAdmin] = useState(false);
+  const [loggedIn, setLoggedIn] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [form, setForm] = useState({ type: 'masuk', date: dateToday(), description: '', qty: 1, amount: '' });
+
+  const totals = useMemo(() => {
+    const result = { masuk: 0, keluar: 0, barang: 0 };
+    transactions.forEach(item => { result[item.type] += Number(item.total); });
+    return { ...result, saldo: openingBalance + result.masuk - result.keluar - result.barang };
+  }, [transactions, openingBalance]);
+
+  function save(next) {
+    setTransactions(next);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  }
+
+  function submitLogin(event) {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    if (values.get('user') === 'rtmawar' && values.get('password') === 'ganti123') {
+      setLoggedIn(true); setNotice('');
+    } else setNotice('Nama pengguna atau kata sandi salah.');
+  }
+
+  function submitTransaction(event) {
+    event.preventDefault();
+    const amount = Number(form.amount);
+    const qty = form.type === 'barang' ? Number(form.qty) : 1;
+    const total = amount * qty;
+    if (!form.description.trim() || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(qty) || qty <= 0 || !Number.isFinite(total)) {
+      setNotice('Nominal dan jumlah harus berupa angka yang valid.');
+      return;
+    }
+    save([{ id: crypto.randomUUID(), type: form.type, date: form.date,
+      description: form.description.trim(), qty, amount, total }, ...transactions]);
+    setForm({ ...form, description: '', amount: '', qty: 1 });
+    setNotice('Catatan tersimpan di browser ini.');
+  }
+
+  function removeTransaction(id) {
+    save(transactions.filter(item => item.id !== id));
+    setNotice('Catatan dihapus.');
+  }
+
+  function saveOpeningBalance(event) {
+    event.preventDefault();
+    const value = Number(openingBalanceInput);
+    if (!Number.isFinite(value) || value < 0) {
+      setNotice('Saldo awal harus berupa angka Rp0 atau lebih.');
+      return;
+    }
+    localStorage.setItem(OPENING_BALANCE_KEY, String(value));
+    setOpeningBalance(value);
+    setNotice('Saldo awal berhasil disimpan.');
+  }
+
+  const visible = filter === 'semua' ? transactions : transactions.filter(item => item.type === filter);
+  const ordered = [...visible].sort((a, b) => b.date.localeCompare(a.date));
+
+  return <>
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-kasmawar.png" alt="KasMawar" /></div>
+      <button className={admin ? 'text-button back-button' : 'text-button'} onClick={() => { setAdmin(!admin); setNotice(''); }}>
+        {admin ? <><svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span></> : loggedIn ? 'Admin RT' : 'Masuk admin'}
+      </button>
+    </header>
+    <main>
+      {notice && <div className="notice" role="status">{notice}</div>}
+      {admin ? <section className="admin-panel">
+        {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Masuk untuk mencatat pemasukan dan pengeluaran kas.</p>
+          <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<input name="password" type="password" autoComplete="current-password" required /></label><button className="primary">Masuk</button></form>
+          <p className="demo-hint">Login demo lokal: <b>rtmawar</b> / <b>ganti123</b></p>
+        </div> : <>
+          <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={() => setLoggedIn(false)}>Keluar admin</button></div>
+          <form className="form entry-form opening-balance-form" onSubmit={saveOpeningBalance}>
+            <label className="wide">Saldo kas (Rp)<input type="text" inputMode="numeric" value={formatRibuan(openingBalanceInput)} onChange={e => setOpeningBalanceInput(onlyDigits(e.target.value))} required /></label>
+            <div className="wide"><button className="outline">Simpan saldo awal</button></div>
+          </form>
+          <form className="form entry-form" onSubmit={submitTransaction}>
+            <label>Jenis transaksi<select value={form.type} onChange={e => setForm({ ...form, type: e.target.value })}>{Object.entries(TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+            <label>Tanggal<input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} required /></label>
+            <label className="wide">Keterangan / nama barang<input maxLength="100" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} required /></label>
+            {form.type === 'barang' && <label>Jumlah barang<input type="number" min="1" step="any" value={form.qty} onChange={e => setForm({ ...form, qty: e.target.value })} required /></label>}
+            <label>{form.type === 'barang' ? 'Harga satuan (Rp)' : 'Nominal (Rp)'}<input type="text" inputMode="numeric" value={formatRibuan(form.amount)} onChange={e => setForm({ ...form, amount: onlyDigits(e.target.value) })} required /></label>
+            <div className="wide"><button className="primary">Simpan catatan</button></div>
+          </form>
+        </>}
+      </section> : <>
+        <section className="hero"><div><p className="hero-label">Saldo kas saat ini</p><h1>{money(totals.saldo)}</h1></div></section>
+        <section className="summary" aria-label="Ringkasan kas">{Object.entries(TYPES).map(([key, label]) => <article className="summary-card" key={key}><span className={`dot ${key}`} /><small>{label}</small><b>{money(totals[key])}</b></article>)}</section>
+        <section className="activity"><div className="section-heading"><div><h2>Riwayat transaksi</h2></div>{loggedIn && <button className="primary new-entry-button" onClick={() => { setAdmin(true); setNotice(''); }}>+ Buat catatan baru</button>}</div>
+          <div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div>
+          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
+        </section>
+      </>}
+      <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
+    </main>
+  </>;
+}
