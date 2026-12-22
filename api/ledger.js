@@ -6,8 +6,12 @@ const TYPES = new Set(['masuk', 'keluar', 'barang']);
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' },
   });
+}
+
+function isSameOrigin(request) {
+  return request.headers.get('origin') === new URL(request.url).origin;
 }
 
 async function database() {
@@ -46,7 +50,7 @@ function validProof(item) {
     && /^data:image\/(jpeg|png|webp);base64,/.test(item.proof));
 }
 
-async function getState(sql) {
+async function getState(sql, includeProof = false) {
   const [settings] = await sql`SELECT opening_balance FROM kasmawar_settings WHERE id = TRUE`;
   const rows = await sql`SELECT id, type, date::text AS date, description, qty, amount, total, proof
     FROM kasmawar_transactions ORDER BY date DESC, created_at DESC`;
@@ -54,6 +58,8 @@ async function getState(sql) {
     openingBalance: Number(settings?.opening_balance || 0),
     transactions: rows.map(row => ({
       ...row,
+      hasProof: Boolean(row.proof),
+      proof: includeProof ? row.proof : null,
       qty: Number(row.qty),
       amount: Number(row.amount),
       total: Number(row.total),
@@ -64,15 +70,30 @@ async function getState(sql) {
 async function handler(request) {
   let sql;
   try {
+    if (request.method !== 'GET' && request.method !== 'POST') {
+      return json({ error: 'Metode tidak didukung.' }, 405, { Allow: 'GET, POST' });
+    }
+    if (request.method === 'POST') {
+      if (!isSameOrigin(request)) return json({ error: 'Permintaan tidak valid.' }, 403);
+      if (!hasAdminSession(request)) return json({ error: 'Sesi admin tidak berlaku.' }, 401);
+      if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+        return json({ error: 'Format permintaan tidak valid.' }, 415);
+      }
+      const contentLength = Number(request.headers.get('content-length') || 0);
+      if (contentLength > 4 * 1024 * 1024) return json({ error: 'Permintaan terlalu besar.' }, 413);
+    }
     sql = await database();
-    if (request.method === 'GET') return json(await getState(sql));
-    if (request.method !== 'POST') return json({ error: 'Metode tidak didukung.' }, 405);
-    if (!hasAdminSession(request)) return json({ error: 'Sesi admin tidak berlaku.' }, 401);
+    if (request.method === 'GET') return json(await getState(sql, hasAdminSession(request)));
 
     let body;
     try {
-      body = await request.json();
+      const rawBody = await request.text();
+      if (Buffer.byteLength(rawBody, 'utf8') > 4 * 1024 * 1024) return json({ error: 'Permintaan terlalu besar.' }, 413);
+      body = JSON.parse(rawBody);
     } catch {
+      return json({ error: 'Permintaan tidak valid.' }, 400);
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return json({ error: 'Permintaan tidak valid.' }, 400);
     }
 

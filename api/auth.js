@@ -6,23 +6,21 @@ const SESSION_SECONDS = 60 * 60 * 8;
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', ...headers },
   });
 }
 
-async function handler(request) {
-  const username = process.env.ADMIN_USERNAME;
-  const password = process.env.ADMIN_PASSWORD;
-  const secret = process.env.SESSION_SECRET;
-  if (!username || !password || !secret || secret.length < 32) {
-    return json({ error: 'Login belum dikonfigurasi.' }, 503);
-  }
+function isSameOrigin(request) {
+  return request.headers.get('origin') === new URL(request.url).origin;
+}
 
+async function handler(request) {
   if (request.method === 'GET') {
     return json({ authenticated: hasAdminSession(request) });
   }
 
   if (request.method === 'DELETE') {
+    if (!isSameOrigin(request)) return json({ error: 'Permintaan tidak valid.' }, 403);
     return json({ authenticated: false }, 200, { 'Set-Cookie': sessionCookie('', 0) });
   }
 
@@ -30,14 +28,28 @@ async function handler(request) {
     return json({ error: 'Metode tidak didukung.' }, 405, { Allow: 'GET, POST, DELETE' });
   }
 
-  const requestOrigin = request.headers.get('origin');
-  if (requestOrigin && requestOrigin !== new URL(request.url).origin) {
+  if (!isSameOrigin(request)) {
     return json({ error: 'Permintaan tidak valid.' }, 403);
   }
 
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  const secret = process.env.SESSION_SECRET;
+  if (!username || !password || !secret || secret.length < 32) {
+    return json({ error: 'Login belum dikonfigurasi.' }, 503);
+  }
+
+  if (!request.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
+    return json({ error: 'Format permintaan tidak valid.' }, 415);
+  }
+  const contentLength = Number(request.headers.get('content-length') || 0);
+  if (contentLength > 8192) return json({ error: 'Permintaan terlalu besar.' }, 413);
+
   let submitted;
   try {
-    submitted = await request.json();
+    const rawBody = await request.text();
+    if (Buffer.byteLength(rawBody, 'utf8') > 8192) return json({ error: 'Permintaan terlalu besar.' }, 413);
+    submitted = JSON.parse(rawBody);
   } catch {
     return json({ error: 'Permintaan tidak valid.' }, 400);
   }
