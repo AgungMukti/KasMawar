@@ -40,6 +40,12 @@ export default function App() {
   const [proofPreview, setProofPreview] = useState(null);
   const [proofProcessing, setProofProcessing] = useState(false);
   const [reportMonth, setReportMonth] = useState(() => dateToday().slice(0, 7));
+  const [localTime, setLocalTime] = useState(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setLocalTime(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     fetch('/api/auth', { credentials: 'same-origin' })
@@ -431,9 +437,9 @@ export default function App() {
       {dataLoading && !notice && <div className="notice" role="status">Memuat data kas…</div>}
       {notice && <div className="notice" role="status">{notice}</div>}
       {admin ? <section className="admin-panel">
-        {!loggedIn ? <div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Gunakan akun pengelola untuk mencatat dan mengelola kas warga.</p>
+        {!loggedIn ? <div className="login-layout"><aside className="local-clock" aria-label="Waktu lokal WIB"><span className="eyebrow">WAKTU LOKAL</span><strong>{localTime.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</strong><span className="clock-zone">WIB</span><small>{localTime.toLocaleDateString('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small></aside><div className="login-card"><div className="eyebrow">AKSES PENGELOLA</div><h1>Masuk admin</h1><p>Gunakan akun pengelola untuk mencatat dan mengelola kas warga.</p>
           <form className="form" onSubmit={submitLogin}><label>Nama pengguna<input name="user" autoComplete="username" required /></label><label>Kata sandi<span className="password-field"><input name="password" type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" required /><button className="password-toggle" type="button" aria-label={passwordVisible ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'} aria-pressed={passwordVisible} onClick={() => setPasswordVisible(!passwordVisible)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />{passwordVisible && <path d="m3 3 18 18" />}</svg></button></span></label><button className="primary" disabled={loginPending}>{loginPending ? 'Memeriksa…' : 'Masuk'}</button></form>
-        </div> : <>
+        </div></div> : <>
           <div className="admin-heading"><div><div className="eyebrow">PENGELOLAAN</div><h1>Catat transaksi</h1></div><button className="outline" onClick={logout}>Keluar admin</button></div>
           {legacyData && <div className="notice" role="status"><span>Data lama tersimpan di perangkat ini. </span><button className="outline" type="button" onClick={migrateLocalData}>Kirim ke database bersama</button></div>}
           <form className="form entry-form opening-balance-form" onSubmit={saveOpeningBalance}>
