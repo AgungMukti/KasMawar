@@ -26,6 +26,7 @@ export default function App() {
   const [openingBalanceInput, setOpeningBalanceInput] = useState('0');
   const [filter, setFilter] = useState('semua');
   const [searchTerm, setSearchTerm] = useState('');
+  const [historyPage, setHistoryPage] = useState(1);
   const [admin, setAdmin] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginPending, setLoginPending] = useState(false);
@@ -434,10 +435,18 @@ export default function App() {
     .filter(item => !normalizedSearch || [item.description, TYPES[item.type], item.date, money(item.total)]
       .some(value => String(value).toLocaleLowerCase('id-ID').includes(normalizedSearch)))
     .sort((a, b) => b.date.localeCompare(a.date));
+  const historyPageSize = 10;
+  const pageCount = Math.max(1, Math.ceil(ordered.length / historyPageSize));
+  const currentHistoryPage = Math.min(historyPage, pageCount);
+  const pagedTransactions = ordered.slice((currentHistoryPage - 1) * historyPageSize, currentHistoryPage * historyPageSize);
   const transactionList = (showAdminActions = false) => ordered.length
-    ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.hasProof && <> · {loggedIn && item.proof ? <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button> : <span>Bukti tersedia untuk admin</span>}</>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{showAdminActions && loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item)}>Hapus</button></>}</article>)}</div>
+    ? <><div className="transactions">{pagedTransactions.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.hasProof && <> · {loggedIn && item.proof ? <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button> : <span>Bukti tersedia untuk admin</span>}</>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{showAdminActions && loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item)}>Hapus</button></>}</article>)}</div>{pageCount > 1 && <nav className="pagination" aria-label="Halaman riwayat transaksi"><button className="outline" type="button" disabled={currentHistoryPage === 1} onClick={() => setHistoryPage(page => Math.max(1, page - 1))}>Sebelumnya</button><span>Halaman {currentHistoryPage} dari {pageCount}</span><button className="outline" type="button" disabled={currentHistoryPage === pageCount} onClick={() => setHistoryPage(page => Math.min(pageCount, page + 1))}>Berikutnya</button></nav>}</>
     : <div className="empty"><span>▤</span><b>{normalizedSearch ? 'Transaksi tidak ditemukan' : 'Belum ada catatan kas'}</b><p>{normalizedSearch ? 'Coba kata kunci lain atau hapus pencarian.' : 'Transaksi yang dicatat admin akan tampil di sini.'}</p></div>;
   const historyControls = <><div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div><label className="transaction-search"><span className="sr-only">Cari transaksi</span><input type="search" placeholder="Cari transaksi..." value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></label></>;
+
+  useEffect(() => {
+    setHistoryPage(1);
+  }, [filter, searchTerm]);
 
   return <>
     <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-kasmawar.png" alt="KasMawar" /></div>
