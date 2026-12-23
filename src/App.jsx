@@ -398,9 +398,12 @@ export default function App() {
     }
   }
 
-  async function removeTransaction(id) {
+  async function removeTransaction(item) {
+    const confirmed = window.confirm(`Hapus catatan “${item.description}” sebesar ${money(item.total)}? Penghapusan ini berlaku untuk semua perangkat.`);
+    if (!confirmed) return;
+
     try {
-      const state = await updateLedger({ action: 'delete-transaction', id });
+      const state = await updateLedger({ action: 'delete-transaction', id: item.id });
       applyLedgerState(state);
       setNotice('Catatan dihapus dari semua perangkat.');
     } catch (error) {
@@ -480,7 +483,7 @@ export default function App() {
         <section className="summary" aria-label="Ringkasan kas">{Object.entries(TYPES).map(([key, label]) => <article className="summary-card" key={key}><span className={`dot ${key}`} /><small>{label}</small><b>{money(totals[key])}</b></article>)}</section>
         <section className="activity"><div className="section-heading"><div><h2>Riwayat transaksi</h2></div>{loggedIn && <button className="primary new-entry-button" onClick={() => { setAdmin(true); setNotice(''); }}>+ Buat catatan baru</button>}</div>
           <div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div>
-          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.hasProof && <> · {loggedIn && item.proof ? <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button> : <span>Bukti tersedia untuk admin</span>}</>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item.id)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
+          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.hasProof && <> · {loggedIn && item.proof ? <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button> : <span>Bukti tersedia untuk admin</span>}</>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
         </section>
       </>}
       <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
