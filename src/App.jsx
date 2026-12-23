@@ -25,6 +25,7 @@ export default function App() {
   const [openingBalance, setOpeningBalance] = useState(0);
   const [openingBalanceInput, setOpeningBalanceInput] = useState('0');
   const [filter, setFilter] = useState('semua');
+  const [searchTerm, setSearchTerm] = useState('');
   const [admin, setAdmin] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [loginPending, setLoginPending] = useState(false);
@@ -428,7 +429,15 @@ export default function App() {
   }
 
   const visible = filter === 'semua' ? transactions : transactions.filter(item => item.type === filter);
-  const ordered = [...visible].sort((a, b) => b.date.localeCompare(a.date));
+  const normalizedSearch = searchTerm.trim().toLocaleLowerCase('id-ID');
+  const ordered = [...visible]
+    .filter(item => !normalizedSearch || [item.description, TYPES[item.type], item.date, money(item.total)]
+      .some(value => String(value).toLocaleLowerCase('id-ID').includes(normalizedSearch)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const transactionList = (showAdminActions = false) => ordered.length
+    ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.hasProof && <> · {loggedIn && item.proof ? <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button> : <span>Bukti tersedia untuk admin</span>}</>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{showAdminActions && loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item)}>Hapus</button></>}</article>)}</div>
+    : <div className="empty"><span>▤</span><b>{normalizedSearch ? 'Transaksi tidak ditemukan' : 'Belum ada catatan kas'}</b><p>{normalizedSearch ? 'Coba kata kunci lain atau hapus pencarian.' : 'Transaksi yang dicatat admin akan tampil di sini.'}</p></div>;
+  const historyControls = <><div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div><label className="transaction-search"><span className="sr-only">Cari transaksi</span><input type="search" placeholder="Cari transaksi..." value={searchTerm} onChange={event => setSearchTerm(event.target.value)} /></label></>;
 
   return <>
     <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-kasmawar.png" alt="KasMawar" /></div>
@@ -460,6 +469,7 @@ export default function App() {
             {['masuk', 'keluar'].includes(form.type) && <label className="wide proof-field">Bukti pembayaran (foto, opsional)<input type="file" accept="image/*" onChange={event => selectProof(event.target.files?.[0])} />{proofProcessing && <span className="proof-ready">Memproses foto…</span>}{form.proof && <span className="proof-ready">Bukti terlampir · <button className="proof-link" type="button" onClick={() => setProofPreview(form.proof)}>Lihat foto</button><button className="delete" type="button" onClick={() => setForm(current => ({ ...current, proof: '' }))}>Hapus foto</button></span>}</label>}
             <div className="wide form-actions"><button className="primary" disabled={proofProcessing}>{proofProcessing ? 'Memproses foto…' : editingTransaction ? 'Simpan perubahan' : 'Simpan catatan'}</button>{editingTransaction && <button className="outline" type="button" onClick={cancelEdit}>Batal</button>}</div>
           </form>
+          <section className="admin-history"><div className="section-heading"><div><div className="eyebrow">CATATAN KAS</div><h2>Riwayat transaksi</h2></div></div><div className="history-controls">{historyControls}</div>{transactionList(true)}</section>
           <section className="monthly-report">
             <div className="report-heading"><div><div className="eyebrow">LAPORAN</div><h2>Rekap bulanan</h2><p>Ringkasan kas dan rincian transaksi untuk satu periode.</p></div><div className="report-actions"><button className="outline report-export" type="button" onClick={exportMonthlyCsv}>Ekspor CSV</button><button className="primary report-export" type="button" onClick={exportMonthlyReport}>Ekspor PDF</button></div></div>
             <label className="report-period">Pilih bulan<input type="month" value={reportMonth} onChange={event => setReportMonth(event.target.value)} /></label>
@@ -482,8 +492,8 @@ export default function App() {
         <section className="hero"><div><p className="hero-label">Saldo kas saat ini</p><h1>{money(totals.saldo)}</h1></div></section>
         <section className="summary" aria-label="Ringkasan kas">{Object.entries(TYPES).map(([key, label]) => <article className="summary-card" key={key}><span className={`dot ${key}`} /><small>{label}</small><b>{money(totals[key])}</b></article>)}</section>
         <section className="activity"><div className="section-heading"><div><h2>Riwayat transaksi</h2></div>{loggedIn && <button className="primary new-entry-button" onClick={() => { setAdmin(true); setNotice(''); }}>+ Buat catatan baru</button>}</div>
-          <div className="filters">{[['semua', 'Semua'], ...Object.entries(TYPES)].map(([key, label]) => <button key={key} className={filter === key ? 'filter active' : 'filter'} onClick={() => setFilter(key)}>{label}</button>)}</div>
-          {ordered.length ? <div className="transactions">{ordered.map(item => <article className="transaction" key={item.id}><div className={`transaction-icon ${item.type}`}>{item.type === 'masuk' ? '+' : item.type === 'barang' ? '▣' : '−'}</div><div className="transaction-copy"><b>{item.description}</b><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {TYPES[item.type]}{item.type === 'barang' ? ` · ${item.qty} × ${money(item.amount)}` : ''}{item.hasProof && <> · {loggedIn && item.proof ? <button className="proof-link" type="button" onClick={() => setProofPreview(item.proof)}>Lihat bukti</button> : <span>Bukti tersedia untuk admin</span>}</>}</small></div><strong className={item.type === 'masuk' ? 'positive' : ''}>{item.type === 'masuk' ? '+' : '−'}{money(item.total)}</strong>{loggedIn && <><button className="edit-button" aria-label={`Edit ${item.description}`} onClick={() => editTransaction(item)}>Edit</button><button className="delete" aria-label={`Hapus ${item.description}`} onClick={() => removeTransaction(item)}>Hapus</button></>}</article>)}</div> : <div className="empty"><span>▤</span><b>Belum ada catatan kas</b><p>Transaksi yang dicatat admin akan tampil di sini.</p></div>}
+          <div className="history-controls">{historyControls}</div>
+          {transactionList()}
         </section>
       </>}
       <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
