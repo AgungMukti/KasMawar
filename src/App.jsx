@@ -172,7 +172,7 @@ export default function App() {
     pdf.setFontSize(11);
     pdf.setTextColor(70, 65, 68);
     pdf.text(`Periode: ${reportMonthLabel}`, 14, 26);
-    pdf.text('KasMawar - RT 005/013', 14, 32);
+    pdf.text('Wali13 - RT 005/013', 14, 32);
     pdf.setFontSize(8);
     pdf.setTextColor(125, 118, 122);
     pdf.text(`Dibuat: ${new Date().toLocaleString('id-ID')}`, 14, 38);
@@ -213,7 +213,7 @@ export default function App() {
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(8);
         pdf.setTextColor(125, 118, 122);
-        pdf.text(`KasMawar - Halaman ${pageCount}`, 14, pdf.internal.pageSize.height - 8);
+        pdf.text(`Wali13 - Halaman ${pageCount}`, 14, pdf.internal.pageSize.height - 8);
       },
     });
     pdf.save(`kasmawar-rekap-${reportMonth}.pdf`);
@@ -222,7 +222,7 @@ export default function App() {
   function exportMonthlyCsv() {
     const escapeCsv = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
     const rows = [
-      ['Laporan Kas Warga', 'KasMawar - RT 005/013'],
+      ['Laporan Kas Warga', 'Wali13 - RT 005/013'],
       ['Periode', reportMonthLabel],
       ['Saldo awal periode', monthlyReport.opening],
       ['Pemasukan', monthlyReport.masuk],
@@ -449,7 +449,7 @@ export default function App() {
   }, [filter, searchTerm]);
 
   return <>
-    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-kasmawar.png" alt="KasMawar" /></div>
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="Wali13" /></div>
       {!admin && <div className="header-local-time" aria-label="Waktu lokal WIB"><time>{localTime.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><span>WIB</span></div>}
       <button className={admin ? 'text-button back-button' : 'text-button'} onClick={() => { setAdmin(!admin); setNotice(''); }}>
         {admin ? <><svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span></> : loggedIn ? 'Admin RT' : 'Masuk admin'}
@@ -505,7 +505,7 @@ export default function App() {
           {transactionList()}
         </section>
       </>}
-      <footer><span>KasMawar · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
+      <footer><span>Wali13 · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
     </main>
     {proofPreview && <div className="proof-modal" role="dialog" aria-modal="true" aria-label="Pratinjau bukti pembayaran" onClick={() => setProofPreview(null)}><div className="proof-modal-card" onClick={event => event.stopPropagation()}><button className="outline proof-close" type="button" onClick={() => setProofPreview(null)}>Tutup</button><img src={proofPreview} alt="Bukti pembayaran" /></div></div>}
   </>;

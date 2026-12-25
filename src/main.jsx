@@ -8,7 +8,7 @@ class ErrorBoundary extends React.Component {
   static getDerivedStateFromError(error) { return { error }; }
   render() {
     if (this.state.error) return <main className="render-error">
-      <h1>KasMawar belum bisa dimuat</h1>
+      <h1>Wali13 belum bisa dimuat</h1>
       <p>Ada kesalahan saat aplikasi dijalankan:</p>
       <pre>{this.state.error.message}</pre>
       <p>Salin pesan ini agar penyebabnya bisa diperbaiki.</p>
