@@ -41,6 +41,10 @@ export default function App() {
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [proofPreview, setProofPreview] = useState(null);
   const [proofProcessing, setProofProcessing] = useState(false);
+  const [activities, setActivities] = useState([]);
+  const [activityForm, setActivityForm] = useState({ title: '', date: dateToday(), description: '', attachments: [] });
+  const [activityProcessing, setActivityProcessing] = useState(false);
+  const [activitySaving, setActivitySaving] = useState(false);
   const [reportMonth, setReportMonth] = useState(() => dateToday().slice(0, 7));
   const [localTime, setLocalTime] = useState(() => new Date());
 
@@ -54,6 +58,26 @@ export default function App() {
       .then(response => response.ok ? response.json() : null)
       .then(result => setLoggedIn(Boolean(result?.authenticated)))
       .catch(() => setLoggedIn(false));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshActivities = async () => {
+      try {
+        const response = await fetch('/api/activities', { credentials: 'same-origin', cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Laporan kegiatan belum dapat dimuat.');
+        if (active) setActivities(result.activities || []);
+      } catch (error) {
+        if (active && !activities.length) setNotice(error.message || 'Laporan kegiatan belum dapat dimuat.');
+      }
+    };
+    refreshActivities();
+    const interval = window.setInterval(refreshActivities, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
   }, []);
 
   useEffect(() => {
@@ -184,7 +208,7 @@ export default function App() {
     pdf.text('KOTA ADMINISTRASI JAKARTA SELATAN', 108, 25, { align: 'center' });
     pdf.setFont('helvetica', 'italic');
     pdf.setFontSize(8);
-    pdf.text('Sekretariat: Jl. Mawar Dalam II No. 1  |  Kode Pos: 12330', 108, 30, { align: 'center' });
+    pdf.text('Sekretariat: Jl. Mawar Dalam II No. 1  |  Telp. 081322210881  |  Kode Pos: 12330', 108, 30, { align: 'center' });
     pdf.setLineWidth(0.8);
     pdf.line(14, 35, 196, 35);
 
@@ -444,6 +468,181 @@ export default function App() {
     }
   }
 
+  async function selectActivityAttachments(event) {
+    const files = Array.from(event.currentTarget.files || []);
+    event.currentTarget.value = '';
+    if (!files.length) return;
+    if (activityForm.attachments.length + files.length > 6) {
+      setNotice('Maksimal 6 foto untuk satu laporan kegiatan.');
+      return;
+    }
+    if (files.some(file => !file.type.startsWith('image/'))) {
+      setNotice('Pilih foto JPG, PNG, atau WebP sebagai lampiran kegiatan.');
+      return;
+    }
+    if (files.some(file => file.size > 12 * 1024 * 1024)) {
+      setNotice('Ukuran setiap foto maksimal 12 MB sebelum diproses.');
+      return;
+    }
+    setActivityProcessing(true);
+    try {
+      const images = await Promise.all(files.map(async file => {
+        const source = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error(`Foto ${file.name} belum dapat dibaca.`));
+          reader.readAsDataURL(file);
+        });
+        const image = await new Promise((resolve, reject) => {
+          const preview = new Image();
+          preview.onload = () => resolve(preview);
+          preview.onerror = () => reject(new Error(`Foto ${file.name} tidak valid.`));
+          preview.src = source;
+        });
+        const scale = Math.min(1, 1400 / Math.max(image.width, image.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.7);
+        if (compressed.length > 780000) throw new Error(`Foto ${file.name} masih terlalu besar setelah diproses.`);
+        return compressed;
+      }));
+      setActivityForm(current => ({ ...current, attachments: [...current.attachments, ...images] }));
+      setNotice(`${images.length} foto siap dilampirkan ke laporan kegiatan.`);
+    } catch (error) {
+      setNotice(error.message || 'Lampiran kegiatan belum dapat diproses.');
+    } finally {
+      setActivityProcessing(false);
+    }
+  }
+
+  async function saveActivity(event) {
+    event.preventDefault();
+    if (!activityForm.title.trim() || !activityForm.attachments.length) {
+      setNotice('Isi nama kegiatan dan lampirkan minimal satu foto.');
+      return;
+    }
+    setActivitySaving(true);
+    try {
+      const response = await fetch('/api/activities', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activity: { ...activityForm, id: crypto.randomUUID(), title: activityForm.title.trim(), description: activityForm.description.trim() } }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Laporan kegiatan belum dapat disimpan.');
+      const listResponse = await fetch('/api/activities', { credentials: 'same-origin', cache: 'no-store' });
+      const list = await listResponse.json();
+      if (listResponse.ok) setActivities(list.activities || []);
+      setActivityForm({ title: '', date: dateToday(), description: '', attachments: [] });
+      setNotice('Laporan kegiatan tersimpan dan tampil di halaman warga.');
+    } catch (error) {
+      setNotice(error.message || 'Laporan kegiatan belum dapat disimpan.');
+    } finally {
+      setActivitySaving(false);
+    }
+  }
+
+  async function removeActivity(activity) {
+    if (!window.confirm(`Hapus laporan kegiatan “${activity.title}” dari halaman warga?`)) return;
+    try {
+      const response = await fetch(`/api/activities?id=${encodeURIComponent(activity.id)}`, { method: 'DELETE', credentials: 'same-origin' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Laporan kegiatan belum dapat dihapus.');
+      setActivities(current => current.filter(item => item.id !== activity.id));
+      setNotice('Laporan kegiatan dihapus dari halaman warga.');
+    } catch (error) {
+      setNotice(error.message || 'Laporan kegiatan belum dapat dihapus.');
+    }
+  }
+
+  async function downloadActivityReport(activity) {
+    try {
+      const response = await fetch(`/api/activities?id=${encodeURIComponent(activity.id)}`, { credentials: 'same-origin' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Lampiran kegiatan belum dapat dimuat.');
+      const item = result.activity;
+      const attachments = Array.isArray(item.attachments) ? item.attachments : [];
+      if (!attachments.length) throw new Error('Laporan ini belum memiliki foto lampiran.');
+
+      const logoResponse = await fetch('/logo-jakarta.png');
+      const logoBlob = await logoResponse.blob();
+      const logo = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(logoBlob);
+      });
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      const drawHeader = () => {
+        pdf.addImage(logo, 'PNG', 18, 10, 21, 21);
+        pdf.setTextColor(20, 20, 20);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(13);
+        pdf.text('RUKUN TETANGGA 005 / 013', 108, 15, { align: 'center' });
+        pdf.setFontSize(10);
+        pdf.text('KELURAHAN BINTARO KECAMATAN PESANGGRAHAN', 108, 20, { align: 'center' });
+        pdf.text('KOTA ADMINISTRASI JAKARTA SELATAN', 108, 25, { align: 'center' });
+        pdf.setFont('helvetica', 'italic');
+        pdf.setFontSize(8);
+        pdf.text('Sekretariat: Jl. Mawar Dalam II No. 1  |  Telp. 081322210881  |  Kode Pos: 12330', 108, 30, { align: 'center' });
+        pdf.setLineWidth(0.8);
+        pdf.line(14, 35, 196, 35);
+      };
+      drawHeader();
+      pdf.setTextColor(20, 20, 20);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(12);
+      pdf.text('LAMPIRAN KEGIATAN', 105, 45, { align: 'center' });
+      pdf.setFontSize(11);
+      pdf.text(item.title, 18, 56, { maxWidth: 174 });
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(9);
+      pdf.text(`Tanggal: ${new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`, 18, 64);
+      const descriptionLines = item.description ? pdf.splitTextToSize(item.description, 174) : [];
+      if (descriptionLines.length) pdf.text(descriptionLines, 18, 71);
+      let top = descriptionLines.length ? 75 + descriptionLines.length * 4 : 73;
+
+      for (let index = 0; index < attachments.length; index += 1) {
+        const imageData = attachments[index];
+        const dimensions = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve({ width: image.width, height: image.height });
+          image.onerror = () => reject(new Error('Salah satu lampiran tidak dapat dibaca.'));
+          image.src = imageData;
+        });
+        const slot = index === 0 ? { x: 30, y: top, width: 150, height: 115 } : {
+          x: 20 + ((index - 1) % 2) * 88,
+          y: top + 124 + Math.floor((index - 1) / 2) * 82,
+          width: 82,
+          height: 70,
+        };
+        if (slot.y + slot.height > 282) {
+          pdf.addPage();
+          drawHeader();
+          pdf.setFont('helvetica', 'bold');
+          pdf.setFontSize(11);
+          pdf.text(`LAMPIRAN KEGIATAN · ${item.title}`, 105, 44, { align: 'center', maxWidth: 180 });
+          top = 54;
+          slot.y = index === 0 ? top : top + 12 + Math.floor((index - 1) / 2) * 82;
+        }
+        const scale = Math.min(slot.width / dimensions.width, slot.height / dimensions.height);
+        const width = dimensions.width * scale;
+        const height = dimensions.height * scale;
+        pdf.addImage(imageData, 'JPEG', slot.x + (slot.width - width) / 2, slot.y + (slot.height - height) / 2, width, height);
+      }
+      const filename = item.title.toLocaleLowerCase('id-ID').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'kegiatan';
+      pdf.save(`wali13-lampiran-${filename}-${item.date}.pdf`);
+    } catch (error) {
+      setNotice(error.message || 'PDF laporan kegiatan belum dapat dibuat.');
+    }
+  }
+
   async function removeTransaction(item) {
     const confirmed = window.confirm(`Hapus catatan “${item.description}” sebesar ${money(item.total)}? Penghapusan ini berlaku untuk semua perangkat.`);
     if (!confirmed) return;
@@ -523,6 +722,18 @@ export default function App() {
             <div className="wide form-actions"><button className="primary" disabled={proofProcessing}>{proofProcessing ? 'Memproses foto…' : editingTransaction ? 'Simpan perubahan' : 'Simpan catatan'}</button>{editingTransaction && <button className="outline" type="button" onClick={cancelEdit}>Batal</button>}</div>
           </form>
           <section className="admin-history"><div className="section-heading"><div><div className="eyebrow">CATATAN KAS</div><h2>Riwayat transaksi</h2></div></div><div className="history-controls">{historyControls}</div>{transactionList(true)}</section>
+          <section className="activity-admin">
+            <div className="section-heading"><div><div className="eyebrow">DOKUMENTASI WARGA</div><h2>Buat laporan kegiatan</h2></div></div>
+            <p className="activity-admin-help">Unggah foto kegiatan agar warga dapat melihat pratinjau dan mengunduh laporan PDF.</p>
+            <form className="form entry-form" onSubmit={saveActivity}>
+              <label>Nama kegiatan<input maxLength="120" value={activityForm.title} onChange={event => setActivityForm(current => ({ ...current, title: event.target.value }))} placeholder="Contoh: Berbagi Bersama Janda dan Yatim" required /></label>
+              <label>Tanggal kegiatan<input type="date" value={activityForm.date} onChange={event => setActivityForm(current => ({ ...current, date: event.target.value }))} required /></label>
+              <label className="wide">Keterangan kegiatan<textarea maxLength="2000" rows="3" value={activityForm.description} onChange={event => setActivityForm(current => ({ ...current, description: event.target.value }))} placeholder="Ceritakan singkat kegiatan dan penerima manfaat." /></label>
+              <label className="wide proof-field">Foto lampiran (maksimal 6 foto)<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={selectActivityAttachments} />{activityProcessing && <span className="proof-ready">Memproses foto…</span>}{activityForm.attachments.length > 0 && <span className="proof-ready">{activityForm.attachments.length} foto siap diunggah</span>}</label>
+              {activityForm.attachments.length > 0 && <div className="wide activity-upload-previews">{activityForm.attachments.map((image, index) => <div className="activity-upload-preview" key={`${index}-${image.slice(-20)}`}><img src={image} alt={`Pratinjau lampiran ${index + 1}`} /><button className="delete" type="button" onClick={() => setActivityForm(current => ({ ...current, attachments: current.attachments.filter((_, imageIndex) => imageIndex !== index) }))}>Hapus</button></div>)}</div>}
+              <div className="wide form-actions"><button className="primary" disabled={activityProcessing || activitySaving}>{activitySaving ? 'Menyimpan laporan…' : 'Simpan laporan kegiatan'}</button></div>
+            </form>
+          </section>
           <section className="monthly-report">
             <div className="report-heading"><div><div className="eyebrow">LAPORAN</div><h2>Rekap bulanan</h2><p>Ringkasan kas dan rincian transaksi untuk satu periode.</p></div><div className="report-actions"><button className="outline report-export" type="button" onClick={exportMonthlyCsv}>Ekspor CSV</button><button className="primary report-export" type="button" onClick={exportMonthlyReport}>Ekspor PDF</button></div></div>
             <label className="report-period">Pilih bulan<input type="month" value={reportMonth} onChange={event => setReportMonth(event.target.value)} /></label>
@@ -549,6 +760,15 @@ export default function App() {
           {transactionList()}
         </section>
       </>}
+      <section className="community-activities">
+        <div className="section-heading"><div><div className="eyebrow">DOKUMENTASI WARGA</div><h2>Laporan kegiatan</h2></div></div>
+        {activities.length ? <div className="activity-cards">{activities.map(item => <article className="activity-card" key={item.id}>
+          <div className="activity-card-image">{item.thumbnail && <img src={item.thumbnail} alt={`Pratinjau ${item.title}`} loading="lazy" />}</div>
+          <div className="activity-card-copy"><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {item.attachmentCount} foto</small><h3>{item.title}</h3>{item.description && <p>{item.description}</p>}
+            <div className="activity-card-actions"><button className="primary" type="button" onClick={() => downloadActivityReport(item)}>Unduh laporan PDF</button>{loggedIn && <button className="delete" type="button" onClick={() => removeActivity(item)}>Hapus</button>}</div>
+          </div>
+        </article>)}</div> : <div className="activity-empty"><b>Belum ada laporan kegiatan</b><p>Laporan kegiatan dan foto dokumentasinya akan tampil di sini.</p></div>}
+      </section>
       <footer><span>Wali13 · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
     </main>
     {proofPreview && <div className="proof-modal" role="dialog" aria-modal="true" aria-label="Pratinjau bukti pembayaran" onClick={() => setProofPreview(null)}><div className="proof-modal-card" onClick={event => event.stopPropagation()}><button className="outline proof-close" type="button" onClick={() => setProofPreview(null)}>Tutup</button><img src={proofPreview} alt="Bukti pembayaran" /></div></div>}

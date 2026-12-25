@@ -1,0 +1,122 @@
+<div id="wali13-activity-preview">
+  <style>
+    #wali13-activity-preview {
+      color-scheme: light dark;
+      --w13-bg: light-dark(#faf9f7, #171416);
+      --w13-surface: light-dark(#ffffff, #242023);
+      --w13-ink: light-dark(#29252a, #f4eef1);
+      --w13-muted: light-dark(#827c80, #b9afb4);
+      --w13-line: light-dark(#ece8e9, #443c40);
+      --w13-deep: light-dark(#642740, #e1a9c0);
+      --w13-plum: light-dark(#963c61, #ce7899);
+      width: 100%;
+      max-width: 736px;
+      margin: 0 auto;
+      color: var(--w13-ink);
+      font: 14px/1.45 system-ui, sans-serif;
+    }
+    #wali13-activity-preview * { box-sizing: border-box; }
+    #wali13-activity-preview .view { margin: 0 0 22px; }
+    #wali13-activity-preview .view-label { margin: 0 0 8px; color: var(--w13-deep); font-size: 12px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; }
+    #wali13-activity-preview .app-window { overflow: hidden; border: 1px solid var(--w13-line); border-radius: 16px; background: var(--w13-bg); }
+    #wali13-activity-preview .topbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--w13-surface); border-bottom: 1px solid var(--w13-line); }
+    #wali13-activity-preview .logo { display: grid; width: 36px; height: 36px; place-items: center; border: 2px solid var(--w13-plum); border-radius: 50%; color: var(--w13-deep); font-size: 11px; font-weight: 850; }
+    #wali13-activity-preview .brand { color: var(--w13-deep); font-size: 16px; font-weight: 800; }
+    #wali13-activity-preview .main { padding: 16px; }
+    #wali13-activity-preview .balance { margin-bottom: 14px; padding: 16px; border-radius: 13px; background: linear-gradient(115deg,#76334e,#a94f72); color: white; }
+    #wali13-activity-preview .balance small { color: #f0dce5; }
+    #wali13-activity-preview .balance strong { display: block; margin-top: 3px; font-size: 24px; }
+    #wali13-activity-preview h2 { margin: 0; color: var(--w13-ink); font-size: 19px; }
+    #wali13-activity-preview .activity-card { display: grid; grid-template-columns: minmax(180px, 40%) 1fr; gap: 14px; margin-top: 10px; overflow: hidden; border: 1px solid var(--w13-line); border-radius: 13px; background: var(--w13-surface); }
+    #wali13-activity-preview .poster { display: flex; min-height: 202px; flex-direction: column; justify-content: space-between; padding: 12px; background: linear-gradient(150deg,#075b96 0 35%,#f6d449 36% 43%,#f7f3e9 44% 100%); color: #102741; }
+    #wali13-activity-preview .poster-top { align-self: flex-start; padding: 4px 8px; border-radius: 20px; background: #fff; font-size: 10px; font-weight: 800; }
+    #wali13-activity-preview .poster-title { max-width: 175px; padding: 7px; border: 2px solid #fff; border-radius: 9px; background: #c92437; color: white; font-size: 19px; font-weight: 900; line-height: 1.02; text-shadow: 1px 2px #761c2b; }
+    #wali13-activity-preview .poster-title span { display: block; margin-top: 3px; color: #ffe55a; font-size: 14px; }
+    #wali13-activity-preview .poster-bottom { color: #15344c; font-size: 10px; font-weight: 750; }
+    #wali13-activity-preview .card-copy { display: grid; align-content: start; gap: 8px; padding: 13px 13px 13px 0; }
+    #wali13-activity-preview .meta { color: var(--w13-muted); font-size: 10px; }
+    #wali13-activity-preview .card-copy h3 { margin: 0; font-size: 16px; }
+    #wali13-activity-preview .card-copy p { margin: 0; color: var(--w13-muted); font-size: 11px; }
+    #wali13-activity-preview .mini-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    #wali13-activity-preview .photo { display: grid; height: 62px; place-items: center; border-radius: 6px; background: linear-gradient(135deg,#206d70,#6eb5ac 48%,#dbd5c6 49%,#8f705d); color: white; font-size: 10px; font-weight: 700; text-shadow: 0 1px 2px #222; }
+    #wali13-activity-preview .photo:last-child { background: linear-gradient(145deg,#4c5448,#ddd5b4 50%,#c8b882 51%,#faf5e6); color: #2c342a; text-shadow: none; }
+    #wali13-activity-preview .button { display: inline-flex; width: fit-content; align-items: center; justify-content: center; border: 0; border-radius: 8px; padding: 9px 12px; background: var(--w13-deep); color: white; font: 700 11px system-ui,sans-serif; }
+    #wali13-activity-preview .admin { padding: 16px; border: 1px solid var(--w13-line); border-radius: 15px; background: var(--w13-surface); }
+    #wali13-activity-preview .admin h2 { margin-bottom: 12px; }
+    #wali13-activity-preview .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    #wali13-activity-preview .field { display: grid; gap: 5px; color: var(--w13-ink); font-size: 11px; font-weight: 700; }
+    #wali13-activity-preview .field.full { grid-column: 1 / -1; }
+    #wali13-activity-preview .input { min-height: 38px; padding: 9px 10px; border: 1px solid var(--w13-line); border-radius: 8px; background: var(--w13-bg); color: var(--w13-muted); font-size: 11px; font-weight: 450; }
+    #wali13-activity-preview .input.tall { min-height: 56px; }
+    #wali13-activity-preview .uploads { display: flex; flex-wrap: wrap; gap: 8px; }
+    #wali13-activity-preview .upload-photo { display: grid; width: 74px; height: 58px; place-items: center; border: 1px solid var(--w13-line); border-radius: 7px; background: linear-gradient(135deg,#217c82,#53a5a0 55%,#e5dbbd 56%); color: white; font-size: 10px; font-weight: 700; }
+    #wali13-activity-preview .upload-photo:last-child { background: linear-gradient(145deg,#4c5448,#ddd5b4 50%,#c8b882 51%,#faf5e6); color: #293329; }
+    #wali13-activity-preview .submit { margin-top: 11px; }
+    #wali13-activity-preview .paper-wrap { padding: 12px; border: 1px solid var(--w13-line); border-radius: 15px; background: light-dark(#e9e5e6,#201c1e); }
+    #wali13-activity-preview .paper { width: min(100%, 430px); min-height: 540px; margin: auto; padding: 24px 25px; background: #fff; color: #171717; box-shadow: 0 5px 20px #0002; font-family: Arial, sans-serif; }
+    #wali13-activity-preview .letterhead { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 9px; padding-bottom: 10px; border-bottom: 2px solid #222; text-align: center; }
+    #wali13-activity-preview .jakarta { display: grid; width: 38px; height: 43px; place-items: center; border: 2px solid #bd9b11; background: #07509b; color: #ffe248; font-size: 9px; font-weight: 900; }
+    #wali13-activity-preview .letterhead b { display: block; font-size: 10px; line-height: 1.5; }
+    #wali13-activity-preview .letterhead small { display: block; margin-top: 2px; font-size: 6px; }
+    #wali13-activity-preview .paper-title { margin: 16px 0 12px; text-align: center; font-size: 12px; font-weight: 800; text-decoration: underline; }
+    #wali13-activity-preview .paper-meta { margin-bottom: 9px; font-size: 8px; line-height: 1.7; }
+    #wali13-activity-preview .paper-event { margin-bottom: 8px; font-size: 9px; font-weight: 700; text-align: center; }
+    #wali13-activity-preview .paper-poster { display: grid; min-height: 150px; place-items: center; border: 1px solid #aaa; background: linear-gradient(145deg,#075b96 0 35%,#f6d449 36% 42%,#f7f3e9 43% 100%); }
+    #wali13-activity-preview .paper-poster span { padding: 7px 10px; border: 2px solid #fff; border-radius: 7px; background: #c92437; color: #fff; font-size: 20px; font-weight: 900; text-align: center; line-height: 1; }
+    #wali13-activity-preview .paper-poster strong { display: block; margin-top: 4px; color: #ffe55a; font-size: 14px; }
+    #wali13-activity-preview .paper-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 9px; }
+    #wali13-activity-preview .paper-photo { display: grid; height: 104px; place-items: center; border: 1px solid #aaa; background: linear-gradient(135deg,#206d70,#6eb5ac 48%,#dbd5c6 49%,#8f705d); color: white; font-size: 9px; font-weight: 700; }
+    #wali13-activity-preview .paper-photo:last-child { background: linear-gradient(145deg,#4c5448,#ddd5b4 50%,#c8b882 51%,#faf5e6); color: #2c342a; }
+    #wali13-activity-preview .paper-footer { margin-top: 10px; color: #555; font-size: 7px; text-align: center; }
+    @media (max-width: 560px) {
+      #wali13-activity-preview .activity-card { grid-template-columns: 1fr; gap: 0; }
+      #wali13-activity-preview .poster { min-height: 170px; }
+      #wali13-activity-preview .card-copy { padding: 12px; }
+      #wali13-activity-preview .fields { grid-template-columns: 1fr; }
+      #wali13-activity-preview .field.full { grid-column: auto; }
+      #wali13-activity-preview .paper { padding: 18px 14px; }
+    }
+  </style>
+  <section class="view" aria-label="Halaman warga">
+    <p class="view-label">Halaman warga</p>
+    <div class="app-window">
+      <div class="topbar"><span class="logo">W13</span><span class="brand">Wali 13</span></div>
+      <div class="main">
+        <div class="balance"><small>Saldo kas saat ini</small><strong>Rp 4.250.000</strong></div>
+        <h2>Laporan kegiatan</h2>
+        <article class="activity-card">
+          <div class="poster"><span class="poster-top">RT 005/013 Bintaro</span><div class="poster-title">Berbagi<br>Janda dan yatim<span>BERJAYA</span></div><span class="poster-bottom">Peduli · Berbagi · Menebar kebaikan</span></div>
+          <div class="card-copy"><small class="meta">15 Desember 2026 · 3 foto</small><h3>Berbagi Bersama Janda dan Yatim</h3><p>Dokumentasi pembagian paket sembako dan bantuan warga.</p><div class="mini-photos"><span class="photo">Foto kegiatan</span><span class="photo">Paket bantuan</span></div><button class="button" type="button">Unduh laporan PDF</button></div>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section class="view" aria-label="Form admin">
+    <p class="view-label">Admin · buat laporan kegiatan</p>
+    <div class="admin">
+      <h2>Buat laporan kegiatan</h2>
+      <div class="fields">
+        <label class="field">Nama kegiatan<span class="input">Berbagi Bersama Janda dan Yatim</span></label>
+        <label class="field">Tanggal kegiatan<span class="input">15 Desember 2026</span></label>
+        <label class="field full">Keterangan kegiatan<span class="input tall">Pembagian paket sembako untuk janda dan anak yatim di lingkungan RT 005/013.</span></label>
+        <label class="field full">Foto lampiran · maksimal 6 foto<span class="input">Pilih foto dari perangkat</span></label>
+        <div class="field full"><span class="uploads"><span class="upload-photo">Foto 1</span><span class="upload-photo">Foto 2</span><span class="upload-photo">Foto 3</span></span></div>
+      </div>
+      <button class="button submit" type="button">Simpan laporan kegiatan</button>
+    </div>
+  </section>
+  <section class="view" aria-label="PDF laporan kegiatan">
+    <p class="view-label">PDF yang diunduh</p>
+    <div class="paper-wrap">
+      <article class="paper">
+        <header class="letterhead"><span class="jakarta">JAYA<br>RAYA</span><div><b>RUKUN TETANGGA 005 / 013</b><b>KELURAHAN BINTARO KECAMATAN PESANGGRAHAN</b><b>KOTA ADMINISTRASI JAKARTA SELATAN</b><small>Sekretariat: Jl. Mawar Dalam II No. 1 · Telp. 081322210881 · Kode Pos: 12330</small></div></header>
+        <h2 class="paper-title">LAMPIRAN KEGIATAN</h2>
+        <div class="paper-meta">Nama kegiatan: Berbagi Bersama Janda dan Yatim<br>Tanggal: 15 Desember 2026</div>
+        <div class="paper-event">Pembagian paket sembako dan bantuan warga RT 005/013.</div>
+        <div class="paper-poster"><span>Berbagi Bersama<br>Janda dan Yatim<strong>BERJAYA</strong></span></div>
+        <div class="paper-photos"><span class="paper-photo">Foto pembagian</span><span class="paper-photo">Foto paket bantuan</span></div>
+        <div class="paper-footer">Wali13 · RT 005/013</div>
+      </article>
+    </div>
+  </section>
+</div>
