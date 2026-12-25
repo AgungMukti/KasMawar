@@ -162,61 +162,105 @@ export default function App() {
     ? new Date(`${reportMonth}-01T12:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
     : '';
 
-  function exportMonthlyReport() {
+  async function exportMonthlyReport() {
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(18);
-    pdf.setTextColor(100, 39, 64);
-    pdf.text('Laporan Kas Warga', 14, 18);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(11);
-    pdf.setTextColor(70, 65, 68);
-    pdf.text(`Periode: ${reportMonthLabel}`, 14, 26);
-    pdf.text('Wali13 - RT 005/013', 14, 32);
-    pdf.setFontSize(8);
-    pdf.setTextColor(125, 118, 122);
-    pdf.text(`Dibuat: ${new Date().toLocaleString('id-ID')}`, 14, 38);
-
-    autoTable(pdf, {
-      startY: 44,
-      head: [['Ringkasan', 'Jumlah']],
-      body: [
-        ['Saldo awal periode', money(monthlyReport.opening)],
-        ['Pemasukan', money(monthlyReport.masuk)],
-        ['Pengeluaran', money(monthlyReport.keluar)],
-        ['Pembelian barang', money(monthlyReport.barang)],
-        ['Saldo akhir periode', money(monthlyReport.closing)],
-      ],
-      theme: 'grid',
-      headStyles: { fillColor: [100, 39, 64], textColor: 255 },
-      styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.5 },
-      columnStyles: { 1: { halign: 'right' } },
+    const formatAmount = value => `Rp. ${Number(value).toLocaleString('id-ID')}`;
+    const logoResponse = await fetch('/logo-jakarta.png');
+    const logoBlob = await logoResponse.blob();
+    const logoData = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(logoBlob);
     });
 
-    const rows = monthlyReport.transactions.map(item => [
-      new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID'),
-      TYPES[item.type],
-      item.description,
-      item.type === 'barang' ? `${item.qty} x ${money(item.amount)}` : '-',
-      money(item.total),
-    ]);
+    pdf.addImage(logoData, 'PNG', 18, 10, 21, 21);
+    pdf.setTextColor(20, 20, 20);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(13);
+    pdf.text('RUKUN TETANGGA 005 / 013', 108, 15, { align: 'center' });
+    pdf.setFontSize(10);
+    pdf.text('KELURAHAN BINTARO KECAMATAN PESANGGRAHAN', 108, 20, { align: 'center' });
+    pdf.text('KOTA ADMINISTRASI JAKARTA SELATAN', 108, 25, { align: 'center' });
+    pdf.setFont('helvetica', 'italic');
+    pdf.setFontSize(8);
+    pdf.text('Sekretariat: Jl. Mawar Dalam II No. 1  |  Kode Pos: 12330', 108, 30, { align: 'center' });
+    pdf.setLineWidth(0.8);
+    pdf.line(14, 35, 196, 35);
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(10);
+    pdf.text('BUKU REGISTER PENGELUARAN UANG PENYELENGGARAAN TUGAS', 105, 44, { align: 'center' });
+    pdf.text('DAN FUNGSI RUKUN TETANGGA DAN RUKUN WARGA', 105, 49, { align: 'center' });
+    pdf.setFontSize(9);
+    pdf.text(`BULAN                 : ${reportMonthLabel.toLocaleUpperCase('id-ID')}`, 33, 59);
+    pdf.text('RT / RW                : 005 / 013', 33, 65);
+    pdf.text('KELURAHAN          : BINTARO', 33, 71);
+
+    const expenseTransactions = monthlyReport.transactions.filter(item => item.type !== 'masuk');
+    const body = [
+      ['I.', 'SALDO BULAN LALU', formatAmount(monthlyReport.opening), ''],
+      ['II.', 'PENERIMAAN UANG PENYELENGGARAAN\nBULAN INI', formatAmount(monthlyReport.masuk), ''],
+      ['', 'JUMLAH PENERIMAAN (Saldo + Penerimaan)', formatAmount(monthlyReport.opening + monthlyReport.masuk), ''],
+      ['III.', 'PENGELUARAN', '', ''],
+      ...expenseTransactions.map((item, index) => [
+        String(index + 1),
+        item.description,
+        formatAmount(item.total),
+        '',
+      ]),
+    ];
+    for (let index = expenseTransactions.length; index < 10; index += 1) {
+      body.push([String(index + 1), '', 'Rp. ...............', '']);
+    }
+    body.push(
+      ['', 'JUMLAH PENGELUARAN', formatAmount(monthlyReport.keluar + monthlyReport.barang), ''],
+      ['IV.', 'SISA UANG PENYELENGGARAAN', formatAmount(monthlyReport.closing), ''],
+    );
     autoTable(pdf, {
-      startY: pdf.lastAutoTable.finalY + 8,
-      head: [['Tanggal', 'Jenis', 'Keterangan', 'Jumlah / Harga', 'Total']],
-      body: rows.length ? rows : [['-', '-', 'Tidak ada transaksi pada periode ini', '-', money(0)]],
-      theme: 'striped',
-      headStyles: { fillColor: [150, 60, 97], textColor: 255 },
-      styles: { font: 'helvetica', fontSize: 8, cellPadding: 2.2, overflow: 'linebreak' },
-      columnStyles: { 0: { cellWidth: 24 }, 1: { cellWidth: 28 }, 2: { cellWidth: 'auto' }, 3: { cellWidth: 34 }, 4: { cellWidth: 32, halign: 'right' } },
+      startY: 77,
+      head: [['NO', 'KEGIATAN', 'JUMLAH', 'KETERANGAN']],
+      body,
+      theme: 'grid',
+      margin: { left: 14, right: 14 },
+      styles: { font: 'helvetica', fontSize: 8.5, textColor: [20, 20, 20], lineColor: [30, 30, 30], lineWidth: 0.25, cellPadding: 1.8, overflow: 'linebreak', minCellHeight: 6 },
+      headStyles: { fontStyle: 'bold', halign: 'center', valign: 'middle', fillColor: [255, 255, 255], textColor: [20, 20, 20], lineWidth: 0.35 },
+      columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 101 }, 2: { cellWidth: 39 }, 3: { cellWidth: 32 } },
+      didParseCell: data => {
+        const firstCell = data.row.raw?.[0];
+        if (data.section === 'body' && (['I.', 'II.', 'III.', 'IV.'].includes(firstCell) || data.row.raw?.[1]?.startsWith('JUMLAH'))) {
+          data.cell.styles.fontStyle = 'bold';
+        }
+      },
       didDrawPage: () => {
         const pageCount = pdf.getNumberOfPages();
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(8);
-        pdf.setTextColor(125, 118, 122);
-        pdf.text(`Wali13 - Halaman ${pageCount}`, 14, pdf.internal.pageSize.height - 8);
+        pdf.setTextColor(80, 80, 80);
+        if (pageCount > 1) pdf.text(`Wali13 · RT 005/013  |  Halaman ${pageCount}`, 105, pdf.internal.pageSize.height - 7, { align: 'center' });
       },
     });
-    pdf.save(`kasmawar-rekap-${reportMonth}.pdf`);
+
+    let signatureY = pdf.lastAutoTable.finalY + 12;
+    if (signatureY > 245) {
+      pdf.addPage();
+      signatureY = 25;
+    }
+    const todayLabel = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(9);
+    pdf.text('Ketua RT 005', 57, signatureY, { align: 'center' });
+    pdf.text(`Jakarta, ${todayLabel}`, 146, signatureY);
+    pdf.text('Bendahara RT 005', 146, signatureY + 6);
+    pdf.setFont('helvetica', 'bold');
+    pdf.text('Amrullah, S.Pd', 57, signatureY + 29, { align: 'center' });
+    pdf.text('Septian Dicky', 146, signatureY + 29);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.text('Tembusan:', 33, signatureY + 40);
+    pdf.text('Ketua RW 013', 33, signatureY + 45);
+    pdf.text('Lurah Bintaro', 33, signatureY + 50);
+    pdf.save(`wali13-laporan-${reportMonth}.pdf`);
   }
 
   function exportMonthlyCsv() {
@@ -244,7 +288,7 @@ export default function App() {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `kasmawar-rekap-${reportMonth}.csv`;
+    link.download = `wali13-rekap-${reportMonth}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -449,7 +493,7 @@ export default function App() {
   }, [filter, searchTerm]);
 
   return <>
-    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="Wali13" /></div>
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="" /><span className="brand-name">Wali 13</span></div>
       {!admin && <div className="header-local-time" aria-label="Waktu lokal WIB"><time>{localTime.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><span>WIB</span></div>}
       <button className={admin ? 'text-button back-button' : 'text-button'} onClick={() => { setAdmin(!admin); setNotice(''); }}>
         {admin ? <><svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span></> : loggedIn ? 'Admin RT' : 'Masuk admin'}
