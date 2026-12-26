@@ -711,10 +711,10 @@ export default function App() {
   }, [filter, searchTerm]);
 
   return <>
-    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="" /><div className="brand-copy"><span className="brand-name">Wali 13</span>{admin && <button className="text-button brand-action back-button" onClick={() => { setAdmin(false); setNotice(''); }}>
-      <svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span>
-    </button>}</div></div>
-      {!admin && <div className="header-local-time" aria-label="Waktu lokal WIB"><time>{localTime.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><span>WIB</span></div>}
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="" /><div className="brand-copy"><span className="brand-name">Wali 13</span></div></div>
+      {admin ? <button className="text-button back-button" type="button" onClick={() => { setAdmin(false); setNotice(''); }}>
+        <svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span>
+      </button> : <div className="header-local-time" aria-label="Waktu lokal WIB"><time>{localTime.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><span>WIB</span></div>}
     </header>
     <main>
       {dataLoading && !notice && <div className="notice" role="status">Memuat data kas…</div>}
