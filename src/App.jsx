@@ -780,7 +780,7 @@ export default function App() {
       </>}
       {!admin && <section className="community-activities">
         {selectedActivity ? <>
-          <button className="activity-back outline" type="button" onClick={() => { setSelectedActivity(null); setActivityDetail(null); }}>← Kembali ke laporan kegiatan</button>
+          <button className="activity-back outline" type="button" onClick={() => { setSelectedActivity(null); setActivityDetail(null); }}><svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Kembali ke laporan kegiatan</span></button>
           <div className="activity-detail">
             <div className="activity-detail-copy"><div className="activity-detail-heading"><div className="eyebrow">DOKUMENTASI WARGA</div><h2>{selectedActivity.title}</h2><p className="activity-detail-date">{new Date(`${selectedActivity.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
               <p className="activity-detail-description">{selectedActivity.description || 'Dokumentasi kegiatan warga RT 005/013.'}</p>
