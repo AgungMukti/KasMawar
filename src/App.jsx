@@ -778,7 +778,7 @@ export default function App() {
           {transactionList()}
         </section>
       </>}
-      <section className="community-activities">
+      {!admin && <section className="community-activities">
         {selectedActivity ? <>
           <button className="activity-back outline" type="button" onClick={() => { setSelectedActivity(null); setActivityDetail(null); }}>← Kembali ke laporan kegiatan</button>
           <div className="activity-detail">
@@ -799,7 +799,7 @@ export default function App() {
           </div>
         </article>)}</div> : <div className="activity-empty"><b>Belum ada laporan kegiatan</b><p>Laporan kegiatan dan foto dokumentasinya akan tampil di sini.</p></div>}
         </>}
-      </section>
+      </section>}
       <footer><div className="footer-brand"><span>Wali13 · RT 005/013</span>{!admin && <button className="text-button footer-admin" type="button" onClick={() => { setAdmin(true); setNotice(''); }}>{loggedIn ? 'Admin RT' : 'Masuk admin'}</button>}</div><span>Transparan, tertib, bersama</span></footer>
     </main>
     {proofPreview && <div className="proof-modal" role="dialog" aria-modal="true" aria-label="Pratinjau bukti pembayaran" onClick={() => setProofPreview(null)}><div className="proof-modal-card" onClick={event => event.stopPropagation()}><button className="outline proof-close" type="button" onClick={() => setProofPreview(null)}>Tutup</button><img src={proofPreview} alt="Bukti pembayaran" /></div></div>}
