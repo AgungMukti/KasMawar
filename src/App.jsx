@@ -42,6 +42,9 @@ export default function App() {
   const [proofPreview, setProofPreview] = useState(null);
   const [proofProcessing, setProofProcessing] = useState(false);
   const [activities, setActivities] = useState([]);
+  const [selectedActivity, setSelectedActivity] = useState(null);
+  const [activityDetail, setActivityDetail] = useState(null);
+  const [activityDetailLoading, setActivityDetailLoading] = useState(false);
   const [activityForm, setActivityForm] = useState({ title: '', date: dateToday(), description: '', attachments: [] });
   const [activityProcessing, setActivityProcessing] = useState(false);
   const [activitySaving, setActivitySaving] = useState(false);
@@ -643,6 +646,22 @@ export default function App() {
     }
   }
 
+  async function openActivity(activity) {
+    setSelectedActivity(activity);
+    setActivityDetail(null);
+    setActivityDetailLoading(true);
+    try {
+      const response = await fetch(`/api/activities?id=${encodeURIComponent(activity.id)}`, { credentials: 'same-origin' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Foto laporan kegiatan belum dapat dimuat.');
+      setActivityDetail(result.activity);
+    } catch (error) {
+      setNotice(error.message || 'Foto laporan kegiatan belum dapat dimuat.');
+    } finally {
+      setActivityDetailLoading(false);
+    }
+  }
+
   async function removeTransaction(item) {
     const confirmed = window.confirm(`Hapus catatan “${item.description}” sebesar ${money(item.total)}? Penghapusan ini berlaku untuk semua perangkat.`);
     if (!confirmed) return;
@@ -692,11 +711,10 @@ export default function App() {
   }, [filter, searchTerm]);
 
   return <>
-    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="" /><span className="brand-name">Wali 13</span></div>
+    <header className="topbar"><div className="brand"><img className="brand-logo" src="/logo-wali13-hd.png" alt="" /><div className="brand-copy"><span className="brand-name">Wali 13</span>{admin && <button className="text-button brand-action back-button" onClick={() => { setAdmin(false); setNotice(''); }}>
+      <svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span>
+    </button>}</div></div>
       {!admin && <div className="header-local-time" aria-label="Waktu lokal WIB"><time>{localTime.toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</time><span>WIB</span></div>}
-      <button className={admin ? 'text-button back-button' : 'text-button'} onClick={() => { setAdmin(!admin); setNotice(''); }}>
-        {admin ? <><svg className="back-arrow" aria-hidden="true" viewBox="0 0 20 20"><path d="M11.5 5.5 6.5 10l5 4.5M7 10h8" /></svg><span>Halaman kas</span></> : loggedIn ? 'Admin RT' : 'Masuk admin'}
-      </button>
     </header>
     <main>
       {dataLoading && !notice && <div className="notice" role="status">Memuat data kas…</div>}
@@ -761,15 +779,28 @@ export default function App() {
         </section>
       </>}
       <section className="community-activities">
+        {selectedActivity ? <>
+          <button className="activity-back outline" type="button" onClick={() => { setSelectedActivity(null); setActivityDetail(null); }}>← Kembali ke laporan kegiatan</button>
+          <div className="activity-detail">
+            <div className="activity-detail-copy"><div className="activity-detail-heading"><div className="eyebrow">DOKUMENTASI WARGA</div><h2>{selectedActivity.title}</h2><p className="activity-detail-date">{new Date(`${selectedActivity.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+              <p className="activity-detail-description">{selectedActivity.description || 'Dokumentasi kegiatan warga RT 005/013.'}</p>
+              <div className="activity-card-actions"><button className="primary" type="button" onClick={() => downloadActivityReport(selectedActivity)}>Unduh laporan PDF</button>{loggedIn && <button className="delete" type="button" onClick={() => removeActivity(selectedActivity)}>Hapus</button>}</div>
+            </div>
+            <div className="activity-detail-gallery"><div className="activity-detail-file">📎 {selectedActivity.title} · {activityDetail?.attachments?.length || selectedActivity.attachmentCount || 0} foto</div>
+              <div className="activity-detail-scroll" aria-label="Foto laporan kegiatan" tabIndex="0">{activityDetailLoading ? <div className="activity-detail-state">Memuat foto…</div> : activityDetail?.attachments?.length ? activityDetail.attachments.map((photo, index) => <img key={`${selectedActivity.id}-${index}`} src={photo} alt={`${selectedActivity.title}, foto ${index + 1}`} loading="lazy" />) : <div className="activity-detail-state">{notice || 'Belum ada foto pada laporan ini.'}</div>}</div>
+            </div>
+          </div>
+        </> : <>
         <div className="section-heading"><div><div className="eyebrow">DOKUMENTASI WARGA</div><h2>Laporan kegiatan</h2></div></div>
-        {activities.length ? <div className="activity-cards">{activities.map(item => <article className="activity-card" key={item.id}>
+        {activities.length ? <div className="activity-cards">{activities.map(item => <article className="activity-card" key={item.id} tabIndex="0" role="button" onClick={() => openActivity(item)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openActivity(item); } }} aria-label={`Buka laporan ${item.title}`}>
           <div className="activity-card-image">{item.thumbnail && <img src={item.thumbnail} alt={`Pratinjau ${item.title}`} loading="lazy" />}</div>
           <div className="activity-card-copy"><small>{new Date(`${item.date}T12:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} · {item.attachmentCount} foto</small><h3>{item.title}</h3>{item.description && <p>{item.description}</p>}
-            <div className="activity-card-actions"><button className="primary" type="button" onClick={() => downloadActivityReport(item)}>Unduh laporan PDF</button>{loggedIn && <button className="delete" type="button" onClick={() => removeActivity(item)}>Hapus</button>}</div>
+            <div className="activity-card-actions"><button className="primary" type="button" onClick={event => { event.stopPropagation(); downloadActivityReport(item); }}>Unduh laporan PDF</button>{loggedIn && <button className="delete" type="button" onClick={event => { event.stopPropagation(); removeActivity(item); }}>Hapus</button>}</div>
           </div>
         </article>)}</div> : <div className="activity-empty"><b>Belum ada laporan kegiatan</b><p>Laporan kegiatan dan foto dokumentasinya akan tampil di sini.</p></div>}
+        </>}
       </section>
-      <footer><span>Wali13 · RT 005/013</span><span>Transparan, tertib, bersama</span></footer>
+      <footer><div className="footer-brand"><span>Wali13 · RT 005/013</span>{!admin && <button className="text-button footer-admin" type="button" onClick={() => { setAdmin(true); setNotice(''); }}>{loggedIn ? 'Admin RT' : 'Masuk admin'}</button>}</div><span>Transparan, tertib, bersama</span></footer>
     </main>
     {proofPreview && <div className="proof-modal" role="dialog" aria-modal="true" aria-label="Pratinjau bukti pembayaran" onClick={() => setProofPreview(null)}><div className="proof-modal-card" onClick={event => event.stopPropagation()}><button className="outline proof-close" type="button" onClick={() => setProofPreview(null)}>Tutup</button><img src={proofPreview} alt="Bukti pembayaran" /></div></div>}
   </>;
